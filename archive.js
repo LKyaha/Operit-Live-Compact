@@ -1,0 +1,105 @@
+"use strict";
+
+// The chat identifier comes from Operit only. Never accept a path from the model.
+function folder(chat) {
+    if (typeof chat !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(chat)) throw Error("chat unavailable");
+    const root = ToolPkg.getConfigDir("local.operit.livecompact");
+    if (!root || root[0] !== "/") throw Error("storage unavailable");
+    const key = chat.split("").map(c => c.charCodeAt(0).toString(16)).join("");
+    return root + "/archives/v1/" + key;
+}
+
+// Non-security content label. Exact comparison is required before replacing any text.
+function label(value) {
+    let a = 2166136261, b = 5381;
+    for (let i = 0; i < value.length; i++) {
+        const c = value.charCodeAt(i);
+        a = Math.imul(a ^ c, 16777619);
+        b = Math.imul(b, 33) ^ c;
+    }
+    return [a,b].map(x => (x >>> 0).toString(16).padStart(8,"0")).join("");
+}
+
+function file(chat, id) {
+    if (typeof id !== "string" || !/^[0-9a-f]{16}$/.test(id)) throw Error("invalid id");
+    return folder(chat) + "/" + id + ".json";
+}
+async function load(chat, id) {
+    const row = JSON.parse((await Tools.Files.read(file(chat,id))).content);
+    if (row.chat !== chat || row.id !== id || typeof row.text !== "string" ||
+        label(row.kind + "\n" + row.text) !== id) throw Error("bad archive");
+    return row;
+}
+
+async function save(chat, kind, text) {
+    const id = label(kind + "\n" + text);
+    const path = file(chat,id);
+
+    const stat = await Tools.Files.exists(path);
+    if (stat.exists === false) {
+        await Tools.Files.mkdir(folder(chat), true);
+        const data = JSON.stringify({chat,id,kind,text});
+        const result = await Tools.Files.write(path,data,false);
+        if (result && result.success === false) throw Error("write failed");
+    }
+    const stored = await load(chat,id);
+    if (stored.text !== text || stored.kind !== kind) throw Error("verification failed");
+    return id;
+}
+
+function position(n) {
+    const i = Number(n || 0);
+    if (!Number.isSafeInteger(i) || i < 0) throw Error("bad offset");
+    return i;
+}
+function boundary(s,n) {
+    return n > 0 && n < s.length && /[\uDC00-\uDFFF]/.test(s[n]) ? n-1 : n;
+}
+async function recall(chat, params) {
+    const offset = position(params.offset);
+    if (params.action === "read") {
+        const row = await load(chat, params.id);
+        const start = boundary(row.text, Math.min(offset,row.text.length));
+        const end = boundary(row.text, Math.min(start+3500,row.text.length));
+        return {id:row.id,kind:row.kind,start,next:end < row.text.length ? end : null,
+            total:row.text.length,text:row.text.slice(start,end)};
+    }
+    if (params.action !== "find") throw Error("bad action");
+    const q = String(params.query || "").toLowerCase().slice(0,128);
+    const files = (await Tools.Files.list(folder(chat))).entries.map(e => e.name)
+        .filter(n => /^[0-9a-f]{16}\.json$/.test(n)).sort();
+    const hits = [];
+    let skipped = 0, i = offset;
+    for (; i < Math.min(files.length,offset+20) && hits.length < 8; i++) {
+        try {
+            const row = await load(chat, files[i].slice(0,16));
+            const at = row.text.toLowerCase().indexOf(q);
+            if (at >= 0) hits.push({id:row.id,kind:row.kind,offset:Math.max(0,at-80),
+                preview:row.text.slice(Math.max(0,at-80),at+160)});
+        } catch (_) { skipped++; }
+    }
+    return {hits,skipped,next:i < files.length ? i : null};
+}
+// Keep model-generated summaries separate from the immutable source records.
+async function cachedSummary(chat,id,question,generate) {
+    const name = file(chat,id) + "." + label(question) + ".summary";
+    try {
+        if ((await Tools.Files.exists(name)).exists) {
+            const row = JSON.parse((await Tools.Files.read(name)).content);
+            if (row.chat === chat && row.id === id && row.question === question &&
+                typeof row.summary === "string" && row.summary.length <= 1900 &&
+                !/<\/?(?:tool|meta|status)/i.test(row.summary)) return row.summary;
+            return null;
+        }
+        if (!generate) return null;
+        const summary = await generate();
+        const raw = JSON.stringify({chat,id,question,summary});
+        await Tools.Files.write(name,raw,false);
+        if ((await Tools.Files.read(name)).content === raw) return summary;
+    } catch (_) { /* The verified original remains available for local summarization. */ }
+    return null;
+}
+exports.cachedSummary = cachedSummary;
+exports.save = save;
+exports.recall = recall;
+exports.boundary = boundary;

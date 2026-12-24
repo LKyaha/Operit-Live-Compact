@@ -1,0 +1,5 @@
+*.log
+.DS_Store
+node_modules/
+archives/
+Operit-Live-Compact-0.1.0.toolpkg

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "toolpkg_id": "local.operit.livecompact",
+  "version": "0.2.0",
+  "api_version": "1.0.1",
+  "author": [
+    "Codex"
+  ],
+  "main": "main.js",
+  "display_name": {
+    "zh": "Live Compact 增量压缩",
+    "en": "Live Compact"
+  },
+  "description": {
+    "zh": "在插件配置目录明文归档旧工具输出和阶段记录，支持回查。/lc-full 单次跳过，/lc-ai 调用摘要模型。",
+    "en": "Local plaintext archives, recall and phase summaries."
+  },
+  "subpackages": [
+    {
+      "id": "live_compact",
+      "entry": "recall.js"
+    }
+  ],
+  "resources": []
+}
