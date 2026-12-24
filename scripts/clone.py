@@ -76,9 +76,9 @@ def patch_sources():
         val parents = mapOf(PARENT_MAP)
         for (name in wanted) {
             val parent = parents[name]
-            if (name in disabled || name !in availablePackages) continue
+            if (name in disabled || !availablePackages.containsKey(name)) continue
             if (parent != null) {
-                if (parent in disabled || parent !in availablePackages || states[name] == false) continue
+                if (parent in disabled || !availablePackages.containsKey(parent) || states[name] == false) continue
                 names.add(parent)
                 states[name] = true
             }
