@@ -1,0 +1,42 @@
+{
+  "repo": "Tranquillitatis-Lab/dsh-live-compact",
+  "revision": "108674b0d3f7bf5cbe02dd5cd4ce013be06294cd",
+  "files": {
+    "penro-presets.js": {
+      "original": "b270b4a9c7087e2cecb2df640a1d7f4c8a20bfb50d628555aa4cfe597bca5db6",
+      "adapted": "ddde2e5cec7a47f02caf828f949e119c185e9f2dcce49f0a71bf1dec62f36cc0"
+    },
+    "penro-estimators.js": {
+      "original": "a75f7ddaa0da12f1bafdb475e030dc0ee8374fae95626341da3fbb822feded74",
+      "adapted": "a32cb83241777da4693c7776144188609a5a1a28780d6c50ef80e509d106c1be"
+    },
+    "penro-rates.js": {
+      "original": "c35c55ba6138e40da2759535e52a4c6c16b11232e35803dc65071b38018b1a36",
+      "adapted": "6b2d4c8df6cb5504afb3c157beb03a3c60ca752c88b239a8106c3360971b18ce"
+    },
+    "penro-policy.js": {
+      "original": "681ab6a1807e11817202e49de6603ea879b29095f7423a3c7e23b6f709efda8f",
+      "adapted": "feddec11d096b2d2cd63faf8d3682967637dd1a06f283e602ef5e288ba3783b9"
+    },
+    "penro-ids.js": {
+      "original": "68e32a6c8ff6040a8aca66bfafda625756104ad4b84b27bcbcb8f89beed6d47e",
+      "adapted": "24d4393425f061160471dd17ccf5ccc7395b8f4a315a98e351177f0e276128c6"
+    },
+    "plan.js": {
+      "original": "1220b9aaef470c4db430bb91c0da0e267a1f46c65e6dab60b74aeb7b71b765fd",
+      "adapted": "ad801f5cfc56f95e077f32f2efeee4810688e4c9c90a37e3b713e0e7bf2f4ae1"
+    },
+    "LICENSE": {
+      "original": "ddf10faf1fd9a5aec6cf1d8c136d034951df25358ad276d2becd1bc59d39d9a9",
+      "adapted": "ddf10faf1fd9a5aec6cf1d8c136d034951df25358ad276d2becd1bc59d39d9a9"
+    },
+    "LICENSE-PENRO": {
+      "original": "72da54cf4cf58a25fc25d752a7eebdd88adcef437d60c10324089f7963134f2c",
+      "adapted": "72da54cf4cf58a25fc25d752a7eebdd88adcef437d60c10324089f7963134f2c"
+    },
+    "NOTICE": {
+      "original": "ce0c92f044162e1fb48eccef3ca31e6997d2c7e061060d642fa59f62d0d4f424",
+      "adapted": "ce0c92f044162e1fb48eccef3ca31e6997d2c7e061060d642fa59f62d0d4f424"
+    }
+  }
+}

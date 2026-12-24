@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "toolpkg_id": "local.operit.livecompact",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api_version": "1.0.1",
   "author": [
     "Codex"
   ],
   "main": "main.js",
   "display_name": {
-    "zh": "Live Compact 增量压缩",
+    "zh": "Live Compact · Penro",
     "en": "Live Compact"
   },
   "description": {

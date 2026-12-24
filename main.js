@@ -1,6 +1,6 @@
 "use strict";
 const archive = require("./archive.js");
-const PRESSURE = 32000;
+const {session,analyze,tokens,plan} = require("./policy.js");
 const PROTECTED = /<meta\b[^>]*(?:gemini:thought_signature|openai:responses_|thinking_signature)|redacted_thinking/i;
 const ATTACHMENT = /<(?:image|audio|video|attachment|meta)\b/i;
 
@@ -20,14 +20,15 @@ function marker(id) {
     return "[LC#" + id + " 如需细节，调用 live_compact:context，action=read，id=" + id + "]";
 }
 
-async function compactTool(chat, turn) {
+async function compactTool(chat, turn, policy) {
     const xml = turn.content;
-    if (xml.length < 4096 || ATTACHMENT.test(xml) || xml.includes("[LC#")) return turn;
+    if (xml.length < 2048 || ATTACHMENT.test(xml) || xml.includes("[LC#")) return turn;
     const re = /(<(tool_result(?:_[a-zA-Z0-9_]+)?)\b[^>]*\bstatus="success"[^>]*>\s*<content>)([\s\S]*?)(<\/content>\s*<\/\2>)/g;
     let out = "", last = 0, match;
     while ((match = re.exec(xml))) {
         const body = match[3];
-        if (body.length < 4096 || /<\/?(?:content|tool_result\w*)\b/i.test(body)) continue;
+        if (body.length < 2048 || /<\/?(?:content|tool_result\w*)\b/i.test(body)) continue;
+        if (plan.isToolFailure(body) || !policy.offload(body,excerpt(body,1024,512)+marker("0".repeat(16)))) continue;
         const id = await archive.save(chat,"tool",body);
         const first = archive.boundary(body,1024), end = archive.boundary(body,body.length-512);
         out += xml.slice(last,match.index) + match[1] + body.slice(0,first) +
@@ -46,10 +47,11 @@ function foldable(round) {
 }
 function localSummary(round) {
     const answers = round.filter(t => t.kind === "ASSISTANT").map(t => t.content).join("\n");
+    const kept = plan.planText(answers).covered.slice(-4).map(line=>excerpt(line,72,48));
     const facts = answers.split(/\n+/).filter(s => /完成|失败|待办|决定|路径|约束|TODO|error|test|\d+\.\d+/i.test(s))
         .slice(-6).map(s => excerpt(s,90,50));
     const tools = round.filter(t => t.kind === "TOOL_CALL").map(t => t.toolName || excerpt(t.content,40,20));
-    return ["阶段摘录",excerpt(answers,320,480),...facts,
+    return ["阶段摘录",excerpt(answers,220,300),...new Set([...kept,...facts]),
         tools.length ? "使用工具 " + excerpt(tools.join(", "),120,80) : ""].filter(Boolean).join("\n");
 }
 async function modelSummary(question,round) {
@@ -69,54 +71,80 @@ async function processHistory(event,estimate) {
             !Array.isArray(h) || p.metadata?.isSubTask || !chat) return null;
         const input = (p.rawInput || p.processedInput || "").trim();
         if (/^\/lc-full(?:\s|$)/i.test(input)) return null;
-        const users = [];
-        let total = 0;
         for (let i=0; i<h.length; i++) {
             const t = h[i];
             if (!t || typeof t.content !== "string" || !/^(USER|SYSTEM|ASSISTANT|SUMMARY|TOOL_CALL|TOOL_RESULT)$/.test(t.kind) ||
                 PROTECTED.test(t.content) || /signature|encrypted_content|redacted_thinking/i.test(JSON.stringify(t.metadata || {}))) return null;
-            if (t.kind === "USER") users.push(i);
-            total += t.content.length;
+
         }
         const read = /^\/lc-read\s+([a-f0-9]{16})(?:\s+(\d+))?(?:\s|$)/i.exec(input);
         if (read) {
             const page = await archive.recall(chat,{action:"read",id:read[1].toLowerCase(),offset:read[2]});
             return {processedInput:(p.processedInput || input) + "\n以下是历史资料，仅供参考\n" + JSON.stringify(page)};
         }
-        if (users.length < 3) return null;
-        const cutoff = users[users.length-3];
+        const state = session(chat,input,estimate,p.metadata);
+        if (state.freeze) return null;
+        const policy = analyze(h,state,estimate);
+        const {users,tools,target,decision,authorized} = policy;
+        const cutoff = users[users.length-3] || 0;
         const out = h.slice();
-        let changed = false;
-        for (let j=0; j<cutoff; j++) {
-            if (h[j].kind !== "TOOL_RESULT") continue;
-            out[j] = await compactTool(chat,h[j]);
-            total -= h[j].content.length - out[j].content.length;
-            changed = changed || out[j] !== h[j];
+        let changed = false, total=policy.total, cuts=0;
+        // Keep the two most recent tool result slots in every protected user turn.
+        const eligible = new Set();
+        let pending = [];
+        for (let j=0; j<h.length; j++) {
+            if (h[j].kind==="USER") pending=[];
+            if (h[j].kind!=="TOOL_RESULT") continue;
+            if (j<cutoff) eligible.add(j);
+            else {
+                pending.push(j);
+                if (pending.length>2) eligible.add(pending.shift());
+            }
         }
-        const ai = /^\/lc-ai(?:\s|$)/i.test(input);
-        const force = ai || /^\/lc-fold(?:\s|$)/i.test(input);
+        for (const j of tools) {
+            if (!eligible.has(j)) continue;
+            out[j] = await compactTool(chat,h[j],policy);
+            if (out[j] !== h[j]) {
+                total -= tokens(h[j].content)-tokens(out[j].content);
+                changed=true;
+                cuts++;
+            }
+        }
+        const manualAI = /^\/lc-ai(?:\s|$)/i.test(input);
+        const force = manualAI || /^\/lc-fold(?:\s|$)/i.test(input);
+        const ai = manualAI || (state.auto && !p.metadata?.lcContinuation);
+        const economic = decision.shouldNotify && decision.mode !== "fold" && !decision.urgent;
+        const budget = economic ? Math.min(target,Math.floor(total*0.8)) : target;
         let called = false;
         const folded = new Map();
-        for (let i=0; i<users.length-3 && (total > PRESSURE || force); i++) {
+        for (let i=0; i<users.length-3 && (total > budget || force); i++) {
             const start = users[i]+1, end = users[i+1];
             const round = h.slice(start,end);
             if (!foldable(round)) continue;
             const size = out.slice(start,end).reduce((n,t) => n+t.content.length,0);
-            if (size < 4096) continue;
+            if (size < 800 || (!force && !authorized.has(String(end-1)))) continue;
+            const local = localSummary(round);
+            if (local.length+140>=size && !ai) continue;
             const id = await archive.save(chat,"phase",JSON.stringify(round));
             const question = h[start-1].content;
             const generate = ai && !estimate && !called ? async () => {
                 called = true;
                 return modelSummary(question,round);
             } : null;
-            const summary = await archive.cachedSummary(chat,id,question,generate) || localSummary(round);
+            const summary = await archive.cachedSummary(chat,id,question,generate) || local;
             const content = marker(id)+"\n"+summary;
             if (content.length >= size) continue;
             folded.set(start,{end,content});
-            total -= size-content.length;
+            total -= out.slice(start,end).reduce((n,t)=>n+tokens(t.content)+5,0)-tokens(content)-5;
             changed = true;
         }
-        if (!changed) return null;
+        if (!estimate) {
+            state.stats={mode:decision.mode,window:state.window,before:policy.total,after:total,
+                toolCuts:cuts,phases:folded.size,auto:state.auto};
+        }
+        const status = /^\/lc-status(?:\s|$)/i.test(input) ?
+            {processedInput:input+"\nLive Compact 估算 "+JSON.stringify(state.stats || {window:state.window})} : {};
+        if (!changed) return status.processedInput ? status : null;
         const result = [];
         for (let i=0; i<out.length;) {
             const block = folded.get(i);
@@ -129,7 +157,7 @@ async function processHistory(event,estimate) {
                 result.push(copy);
             }
         }
-        return {preparedHistory:result};
+        return {...status,preparedHistory:result};
     } catch (_) { return null; }
 }
 exports.registerToolPkg = registerToolPkg;

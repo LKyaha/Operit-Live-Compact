@@ -103,3 +103,4 @@ exports.cachedSummary = cachedSummary;
 exports.save = save;
 exports.recall = recall;
 exports.boundary = boundary;
+exports.label = label;

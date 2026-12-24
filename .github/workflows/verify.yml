@@ -1,0 +1,29 @@
+name: Operit package and upstream check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify pinned source and run regression tests
+        run: |
+          node scripts/vendor.cjs audit
+          sh build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: operit-live-compact
+          path: Operit-Live-Compact-0.3.0.toolpkg
+      - name: Flag upstream drift for review
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: node scripts/vendor.cjs check

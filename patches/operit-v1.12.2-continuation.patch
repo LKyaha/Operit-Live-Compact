@@ -1,0 +1,62 @@
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+@@ -430,4 +430,5 @@
+         val isConversationActive: AtomicBoolean = AtomicBoolean(true),
+         val conversationHistory: MutableList<PromptTurn>,
++        val skipLiveCompact: Boolean = false,
+         val eventChannel: MutableSharedStream<TextStreamEvent>,
+         var modelExecutionSnapshot: ModelExecutionSnapshot? = null
+@@ -967,4 +968,5 @@
+                     executionId = nextExecutionContextId.incrementAndGet(),
+                     conversationHistory = chatHistory.toMutableList(),
++                    skipLiveCompact = message.trimStart().startsWith("/lc-full", ignoreCase = true),
+                     eventChannel = eventChannel
+                 )
+@@ -2261,5 +2263,18 @@
+ 
+         // Get current conversation history is now just the normalized context history
+-        val currentChatHistory = context.conversationHistory
++        // Use a request-only view. Do not replace the stored tool transcript.
++        val currentChatHistory =
++            if (!isSubTask && !context.skipLiveCompact && functionType == FunctionType.CHAT && !chatId.isNullOrBlank()) {
++                com.ai.assistance.operit.plugins.toolpkg.ToolPkgPromptHookBridge.liveCompactContinuation(
++                    PromptHookContext(
++                        stage = "before_send_to_model",
++                        chatId = chatId,
++                        functionType = functionType.name,
++                        promptFunctionType = promptFunctionType.name,
++                        preparedHistory = context.conversationHistory.toList(),
++                        metadata = mapOf("lcContinuation" to true, "lcWindow" to maxTokens)
++                    )
++                )
++            } else context.conversationHistory
+ 
+         // executeInvocations 已按调用顺序输出最终 XML；这里复用同一份文本，不能再次输出。
+--- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
++++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
+@@ -155,4 +155,25 @@
+         val manager = toolPkgPackageManager()
+         manager.addToolPkgRuntimeChangeListener(runtimeChangeListener)
++    }
++
++    // Explicit opt-in to avoid replaying unrelated finalize hooks on every tool call.
++    internal fun liveCompactContinuation(context: PromptHookContext): List<PromptTurn> {
++        val selected = promptFinalizeHooks.filter {
++            it.containerPackageName == "local.operit.livecompact" && it.hookId == "lc_send"
++        }
++        if (selected.isEmpty()) return context.preparedHistory
++        return try {
++            dispatchPromptHooks(
++                hooks = selected,
++                familyEvent = TOOLPKG_EVENT_PROMPT_FINALIZE,
++                context = context,
++                parseMutation = ::parsePromptFinalizeMutation
++            )?.preparedHistory?.takeIf { it.isNotEmpty() } ?: context.preparedHistory
++        } catch (e: java.util.concurrent.CancellationException) {
++            throw e
++        } catch (e: Exception) {
++            AppLogger.w(TAG, "Live Compact continuation unavailable")
++            context.preparedHistory
++        }
+     }
+ 
