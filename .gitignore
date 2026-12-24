@@ -3,3 +3,8 @@
 node_modules/
 archives/
 Operit-Live-Compact-0.1.0.toolpkg
+
+*.apk
+*.keystore
+*.jks
+__pycache__/

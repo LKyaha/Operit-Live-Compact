@@ -6,16 +6,33 @@
 
 基于 [Operit v1.12.2](https://github.com/AAswordman/Operit/tree/v1.12.2) 的 ToolPkg API 1.0.1 开发，目标为 1.12.2+2。已用 Node 和上游测试脚本验证发送钩子，尚未实机验证。移植自 [DSH Live Compact 1.3.0](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/108674b0d3f7bf5cbe02dd5cd4ce013be06294cd)。本项目独立维护。
 
-## 两种使用范围
+## Android 分身版
 
-- **原版 Operit + .toolpkg** 在发送钩子实际收到的历史中工作，支持旧对话折叠、长工具结果归档、模型回查和摘要。原版 [processToolResults](https://github.com/AAswordman/Operit/blob/v1.12.2/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt#L2252-L2344) 直接续发，不会在一次任务的每次工具返回时调用该钩子。
-- **可选宿主改动** 在 Operit v1.12.2 源码根目录执行 `git apply --check /path/to/operit-v1.12.2-continuation.patch`，再用 `git apply` 应用[补丁](patches/operit-v1.12.2-continuation.patch)，按 Operit 的构建说明重新编译。仅额外调用 Live Compact 的发送钩子，估算与续发使用同一份请求历史。补丁已检查可应用，未编译、未签名，不能当 APK 导入。自签名应用通常无法覆盖官方签名版本，请先备份数据。
+[查看 Clone 自动构建和 APK 下载](https://github.com/LKyaha/Operit-Live-Compact/actions/workflows/clone.yml) · [角色卡预设](scripts/clone.py) · [续发补丁](patches/operit-v1.12.2-continuation.patch)
+
+1. 登录 GitHub，打开成功的构建，在 Artifacts 下载 Operit-Live-Compact-Clone，解压并核对 SHA256SUMS。安装其中的 APK，支持 Android 8.0 及以上的 arm64-v8a 设备。
+2. 打开 **Operit Clone**，在分身中配置自己的模型。包名为 `com.ai.assistance.operit.clone`，可与官方版并存，数据独立。已内置插件，不用再导入同名包。
+3. 在角色卡中选「代码助手」。它不会替换默认角色。预设全选该版本设置页可管理的内建工具，另选下列 15 个包。工具仍受全局开关、权限、模型配置与包自身依赖约束。
+
+```text
+apk_reverse  browser  code_runner  extended_chat  extended_file_tools
+extended_memory_tools  ffmpeg  file_converter  github  operit_editor
+plan_mode_tools  system_tools  various_search  workflow  live_compact
+```
+
+Live Compact 以 ToolPkg 主包挂接发送流程。所有跟随全局设置的角色默认可用回查子包。新建自定义工具白名单时，默认勾选 use_package 和 live_compact，可以手动取消。已有显式保存的白名单不强制改写。取消角色的回查权限不等于停止压缩或明文归档。代码助手依赖的包在分身首次初始化时也会全局启用，因此其他跟随全局配置的角色也可能看到这些包。请按需要限制角色权限。
+
+[构建流程](.github/workflows/clone.yml) 固定使用 [Operit v1.12.2 源码](https://github.com/AAswordman/Operit/tree/dbf71916fae9750cfdc9f9a774f5a0fee56633fb)，与商店版本后缀的对应关系未经实机确认。修改插件、宿主补丁、预设或构建配置并推送到 main 时自动执行，也可手动运行。使用上游 Clone 变体和临时调试签名，构建间签名可能不同，不能保证覆盖升级。请勿在未备份的情况下卸载已有分身。构建产物保留 30 天。可在对应提交下运行 `python3 scripts/verify-apk.py <APK路径>` 静态检查包和 DEX 标记，签名另用 Android SDK 的 apksigner 验证。上游 [LGPL-3.0 许可证](https://github.com/AAswordman/Operit/blob/v1.12.2/LICENSE) 与第三方组件许可继续适用。
+
+## 保留原版应用单独使用插件
+
+原版 Operit 可以在包管理中导入上面的 .toolpkg。原版 [processToolResults](https://github.com/AAswordman/Operit/blob/v1.12.2/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt#L2252-L2344) 直接续发，不会在一次任务的每次工具返回时调用该钩子。分身版的续发补丁在工具结果返回后额外调用 Live Compact，估算与续发使用同一份请求历史。
 
 ## 上游边界
 
 [六个模块及许可证](vendor/) 来自固定提交，保留 [MIT](vendor/LICENSE)、[Apache 2.0](vendor/LICENSE-PENRO) 和 [NOTICE](vendor/NOTICE)。转换仅适配 CommonJS 和无 Node 环境。运行时用 PolicyController、SessionEstimators、shouldOffloadMeasuredIngress、planText、isToolFailure 等做判断。[Operit 适配层](policy.js) 负责输入建模、窗口与会话状态。[归档](archive.js)、摘要、工具及宿主钩子由本项目实现。未移植 DSH 整个运行时、桌面面板、原生 Shadow 工作线程或真实账单与缓存反馈。
 
-## 安装及隐私
+## 独立插件安装和两种版本的隐私说明
 
 1. 下载上面的 .toolpkg 文件，无须解压或卸载应用。
 2. 在 Operit 包管理里选择「导入包」，启用 Live Compact 和回查子包 live_compact，允许当前聊天使用该工具。升级时仅保留一个启用版本。
