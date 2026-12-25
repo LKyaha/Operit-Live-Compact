@@ -202,6 +202,7 @@ jobs:
           sdk="$ANDROID_HOME/build-tools/35.0.0"
           "$sdk/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
           grep -F "package: name='com.ai.assistance.operit.livecompact' versionCode='$((100000 + GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/badging"
+          grep -F "versionName='1.12.2+$((100000 + GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/badging"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
           if "$sdk/apksigner" verify "$apk" 2>/dev/null; then exit 1; fi
           unzip -p "$apk" assets/packages/live_compact.toolpkg | cmp - app/src/main/assets/packages/live_compact.toolpkg
@@ -243,6 +244,7 @@ jobs:
           "$sdk/zipalign" -P 16 -f 4 Operit-LC.unsigned aligned.apk
           "$sdk/aapt" dump badging aligned.apk > "$RUNNER_TEMP/badging"
           grep -F "package: name='com.ai.assistance.operit.livecompact' versionCode='$((100000 + GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/badging"
+          grep -F "versionName='1.12.2+$((100000 + GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/badging"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
       - name: Sign with the persistent Operit LC key
         shell: bash

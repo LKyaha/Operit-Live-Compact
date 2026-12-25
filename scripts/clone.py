@@ -89,7 +89,7 @@ def patch_sources():
         val names = decodeEnabledPackageNamesFromPrefs().toMutableSet()
         val states = decodeToolPkgSubpackageStatesFromPrefs().toMutableMap()
         val disabled = getDisabledPackagesInternal().toSet()
-        val wanted = if (seeded) listOf("live_compact") else listOf(PACKAGE_LIST)
+        val wanted = if (seeded) listOf("live_compact", "apk_reverse", "plan_mode_tools") else listOf(PACKAGE_LIST)
         val parents = mapOf(PARENT_MAP)
         for (name in wanted) {
             val parent = parents[name]

@@ -14,7 +14,7 @@ Live Compact 优先摘录大型成功工具输出和普通助手回复，包括�
 
 **速度**。圆圈左侧分两行显示 P 和 D，标签左对齐，数值右对齐。达到 2000 tok/s 后显示一位小数的 K 值。圆圈菜单显示最近最多 5 次已完成请求的平均 Prefill TPS、平均 Decode TPS 和最新一次 TTFT。统计按会话保存在内存里。流式生成时根据最近 5 秒的输出增量估算，结束后优先采用服务端计时，或用请求实际输出 token 数和首末输出之间的耗时校准。接口未提供预填充计时时，P 会受网络、排队和缓存影响。
 
-**更新**。LC 分身关闭应用版本检查和官方更新历史加载，不会自动向 GitHub 查询 APK。
+**更新**。从构建 100012 开始，版本名采用 `1.12.2+构建号`，以便宿主正确加载 ToolPkg。LC 分身关闭应用版本检查和官方更新历史加载，不会自动向 GitHub 查询 APK。
 
 新版分身的「上下文和总结」可全局单选 latest（默认）、paper-v1（论文版）和 experimental（实验性自适应估算）。切换后下次检查使用新策略，重置策略估算，保留已归档的折叠。/lc-status 可查看 preset。旧宿主没有传入策略时使用 latest。
 
@@ -45,7 +45,7 @@ Live Compact 优先摘录大型成功工具输出和普通助手回复，包括�
 [查看 Clone 自动构建和 APK 下载](https://github.com/LKyaha/Operit-Live-Compact/actions/workflows/clone.yml) · [角色卡预设](scripts/clone.py) · [续发补丁](patches/operit-v1.12.2-continuation.patch)
 
 1. 从 [Releases](https://github.com/LKyaha/Operit-Live-Compact/releases) 下载标为 Pre-release 的签名 APK 和 SHA256SUMS。也可以登录 GitHub，打开成功的构建，在 Artifacts 下载 **Operit-LC-signed**（请忽略 unsigned 中间产物），解压并核对 SHA256SUMS。安装其中的 APK，支持 Android 8.0 及以上的 arm64-v8a 设备。
-2. 如果同时装有旧分身，请在系统应用信息里确认版本号包含 `lc0.4.2`。旧版 Operit Clone 的包名以 `.clone` 结尾，聊天记录独立，请保留旧版并先备份。打开 **Operit LC**，在分身中配置自己的模型。包名为 `com.ai.assistance.operit.livecompact`，可与官方版并存，数据独立。已内置插件，不用再导入同名包。
+2. 如果同时装有旧分身，请在系统应用信息里确认包名为 `com.ai.assistance.operit.livecompact`。旧版 Operit Clone 的包名以 `.clone` 结尾，聊天记录独立，请保留旧版并先备份。打开 **Operit LC**，在分身中配置自己的模型。包名为 `com.ai.assistance.operit.livecompact`，可与官方版并存，数据独立。已内置插件，不用再导入同名包。
 3. 在角色卡中选「代码助手」。它不会替换默认角色。预设全选该版本设置页可管理的内建工具，另选下列 15 个包。工具仍受全局开关、权限、模型配置与包自身依赖约束。
 
 ```text
