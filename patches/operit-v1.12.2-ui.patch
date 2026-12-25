@@ -1,0 +1,424 @@
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
+@@ -26,4 +26,6 @@
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.contentDescription
+ import com.ai.assistance.operit.R
+ import com.ai.assistance.operit.data.preferences.CharacterCardManager
+@@ -179,6 +181,6 @@
+             val nativeEnabled by actualViewModel.enableSummary.collectAsState()
+             Column {
+-                SpeedLine("P", rates?.p)
+-                SpeedLine("D", rates?.d)
++                SpeedLine(stringResource(R.string.lc_prefill), rates?.p)
++                SpeedLine(stringResource(R.string.lc_decode), rates?.d)
+             }
+             val lcReport = lcReports[lcChat.orEmpty()]
+@@ -238,5 +240,5 @@
+                     Text(
+                         text = if (busy) {
+-                            if (seconds.value == 0L) "压缩" else "${seconds.value}s"
++                            if (seconds.value == 0L) "…" else "${seconds.value}s"
+                         } else "${contextUsagePercentage.toInt()}",
+                         style = MaterialTheme.typography.labelSmall,
+@@ -252,5 +254,5 @@
+                         onDismissRequest = { setShowDetailedStats(false) },
+                         modifier =
+-                                Modifier.width(IntrinsicSize.Min)
++                                Modifier.width(280.dp)
+                                         .background(MaterialTheme.colorScheme.surface)
+                 ) {
+@@ -258,28 +260,28 @@
+                     val canOptimize = !busy && !nativeBusy && recoveryChat.isNotBlank() && recoveryChat !in activeStreamingChatIds
+                     val manual = LiveCompactControl.manual(context, recoveryChat)
+-                    DropdownMenuItem(
+-                        text = {
+-                            Column {
+-                                Text("手动优化上下文")
+-                                Text(when {
+-                                    nativeBusy -> "正在总结"
+-                                    busy -> "正在优化"
+-                                    recoveryChat in activeStreamingChatIds -> "请先停止生成"
+-                                    LiveCompactControl.prefs(context).getBoolean("enabled", true) -> "Live Compact · 本地压缩"
+-                                    nativeEnabled -> "原生总结 · 调用总结模型"
+-                                    else -> "两种方式均已关闭"
+-                                }, style = MaterialTheme.typography.labelSmall)
+-                            }
+-                        },
+-                        enabled = canOptimize,
++                    val lcEnabled = LiveCompactControl.prefs(context).getBoolean("enabled", true)
++                    androidx.compose.material3.FilledTonalButton(
++                        modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth(),
++                        enabled = canOptimize && (lcEnabled || nativeEnabled),
+                         onClick = {
+                             setShowDetailedStats(false)
+                             actualViewModel.optimizeLiveCompact(recoveryChat, true)
+                         }
+-                    )
++                    ) {
++                        Text(stringResource(R.string.lc_manual), fontWeight = FontWeight.Bold)
++                    }
++                    Text(stringResource(when {
++                        nativeBusy -> R.string.lc_summary
++                        busy -> R.string.lc_busy
++                        recoveryChat in activeStreamingChatIds -> R.string.lc_stop
++                        lcEnabled -> R.string.lc_local
++                        nativeEnabled -> R.string.lc_native
++                        else -> R.string.lc_disabled
++                    }), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
++                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                     val summaries by LiveSpeed.history.collectAsState()
+                     SpeedHistory(summaries[recoveryChat])
+                     if (manual && LiveCompactControl.prefs(context).getBoolean("enabled", true)) DropdownMenuItem(
+-                        text = { Text("恢复常规压缩") },
++                        text = { Text(stringResource(R.string.lc_restore)) },
+                         enabled = canOptimize,
+                         onClick = {
+@@ -288,10 +290,10 @@
+                         }
+                     )
+-                    if (lcReport != null) DropdownMenuItem(
+-                        text = {
+-                            Text("Live Compact\n" + (lcReport.status ?: "正在检查和压缩 · ${seconds.value} 秒"))
+-                        },
+-                        onClick = { setShowDetailedStats(false) }
+-                    )
++                    if (lcReport != null) Text(
++                        lcReport.status?.let { LiveCompactControl.render(context, it) }
++                            ?: (stringResource(R.string.lc_busy) + " " + seconds.value + "s"),
++                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
++                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                    androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                     DropdownMenuItem(
+                         text = { Text(stringResource(R.string.context_window, currentWindowSize)) },
+@@ -335,43 +337,40 @@
+ }
+
+-private fun speedText(value: Double?, compact: Boolean = false): String {
+-    val number = when {
+-        value == null -> "—"
+-        value >= (if (compact) 2000 else 10000) -> String.format(java.util.Locale.ROOT, if (compact) "%.1fK" else "%.1fk", value/1000)
+-        value >= 100 -> String.format(java.util.Locale.ROOT, "%.0f", value)
+-        else -> String.format(java.util.Locale.ROOT, "%.1f", value)
+-    }
+-    return number
+-}
+-
+ @Composable
+ private fun SpeedHistory(stats: LiveSpeed.Stats?) {
+-    Column(Modifier.width(280.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+-        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+-        val seconds = stats?.ttft?.let { String.format(java.util.Locale.ROOT, "%.2fs", it / 1000.0) } ?: "—"
+-        Text("最近 ${stats?.recent?.size ?: 0} 次请求", style = MaterialTheme.typography.labelMedium)
+-        SpeedMetric("Average Prefill TPS", "${speedText(stats?.meanP)} tok/s")
+-        SpeedMetric("Average Decode TPS", "${speedText(stats?.meanD)} tok/s")
+-        SpeedMetric("TTFT", seconds)
+-    }
+-}
+-
+-@Composable
+-private fun SpeedMetric(label: String, value: String) {
+-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+-        Text("$label：", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+-        Text(value, fontSize = 12.sp)
+-    }
++    val muted = MaterialTheme.colorScheme.onSurfaceVariant
++    val body = MaterialTheme.typography.bodyMedium
++    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
++        verticalArrangement = Arrangement.spacedBy(4.dp)) {
++        Text(stringResource(R.string.lc_recent, stats?.recent?.size ?: 0),
++            style = body, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
++        SpeedMetric(stringResource(R.string.lc_prefill), stats?.meanP)
++        SpeedMetric(stringResource(R.string.lc_decode), stats?.meanD)
++        val seconds = stats?.ttft?.let { String.format(java.util.Locale.ROOT, "%.2f", it / 1000.0) } ?: "0"
++        Row(verticalAlignment = Alignment.CenterVertically) {
++            Text(stringResource(R.string.lc_ttft), Modifier.weight(1f, fill = false),
++                style = body, fontWeight = FontWeight.Bold, color = muted)
++            Text(seconds + " s", Modifier.padding(start = 28.dp), style = body, color = MaterialTheme.colorScheme.primary)
++        }
++    }
++}
++
++@Composable
++private fun SpeedMetric(label: String, value: Double?) {
++    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
++    Text(LiveSpeed.display(value, false) + " tok/s", Modifier.padding(start = 24.dp),
++        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+ }
+
+ @Composable
+ private fun SpeedLine(label: String, value: Double?) {
+-    val width = with(androidx.compose.ui.platform.LocalDensity.current) { 54.sp.toDp() }
+-    Row(Modifier.width(width), horizontalArrangement = Arrangement.SpaceBetween) {
+-        Text("$label:", fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1,
+-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+-        Text(speedText(value, compact = true), fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1,
+-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+-    }
++    val number = LiveSpeed.display(value, true)
++    val width = with(androidx.compose.ui.platform.LocalDensity.current) { 40.sp.toDp() }
++    Text(number, Modifier.width(width).semantics {
++        if (number.isNotEmpty()) contentDescription = "$label $number tok/s"
++    }, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1,
++        color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f),
++        textAlign = androidx.compose.ui.text.style.TextAlign.End,
++        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+ }
+
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt
+@@ -129,11 +129,11 @@
+         }
+         Text(when {
+-            !enabled -> "已暂停自动压缩，仍可回查旧归档"
+-            loading -> "正在检查内置包"
+-            !registered -> "内置包加载失败，请在包管理器查看加载错误"
+-            else -> "发送钩子已注册 · 对所有模型和角色生效"
++            !enabled -> stringResource(R.string.lc_paused)
++            loading -> stringResource(R.string.lc_loading)
++            !registered -> stringResource(R.string.lc_load_failed)
++            else -> stringResource(R.string.lc_ready)
+         }, style = MaterialTheme.typography.bodyMedium)
+-        Text("缩短旧工具输出，折叠已结束的阶段。原文在本机明文归档。不会压缩图片或保证请求不超限。", style = MaterialTheme.typography.bodySmall)
+-        Text("压缩策略 · 全局单选", style = MaterialTheme.typography.titleSmall)
++        Text(stringResource(R.string.lc_about), style = MaterialTheme.typography.bodySmall)
++        Text(stringResource(R.string.lc_policy), style = MaterialTheme.typography.titleSmall)
+         Column(Modifier.selectableGroup()) {
+             LiveCompactControl.presets.forEach { id ->
+@@ -149,14 +149,14 @@
+                     Spacer(Modifier.width(10.dp))
+                     Text(when (id) {
+-                        "paper-v1" -> "paper-v1 · 论文版折叠估算"
+-                        "experimental" -> "experimental · 实验性自适应估算"
+-                        else -> "latest · 默认策略"
++                        "paper-v1" -> stringResource(R.string.lc_paper)
++                        "experimental" -> stringResource(R.string.lc_experimental)
++                        else -> stringResource(R.string.lc_latest)
+                     })
+                 }
+             }
+         }
+-        Text("下次检查上下文时生效，已折叠的历史不会自动展开。", style = MaterialTheme.typography.bodySmall)
++        Text(stringResource(R.string.lc_next), style = MaterialTheme.typography.bodySmall)
+         Row(verticalAlignment = Alignment.CenterVertically) {
+-            Text("回合预压缩和发送保护", Modifier.weight(1f))
++            Text(stringResource(R.string.lc_guard), Modifier.weight(1f))
+             Switch(checked = guard, enabled = enabled, onCheckedChange = {
+                 prefs.edit().putBoolean("guard", it).apply()
+@@ -164,7 +164,7 @@
+             })
+         }
+-        Text("回合用量达到 70% 时预处理可折叠的历史。发送前估算仍达 85% 则暂停，避免原样重试。", style = MaterialTheme.typography.bodySmall)
++        Text(stringResource(R.string.lc_guard_info), style = MaterialTheme.typography.bodySmall)
+         Row(verticalAlignment = Alignment.CenterVertically) {
+-            Text("高占用时也压缩近期大段工具结果", Modifier.weight(1f))
++            Text(stringResource(R.string.lc_pressure), Modifier.weight(1f))
+             Switch(checked = pressure, enabled = enabled, onCheckedChange = {
+                 prefs.edit().putBoolean("pressure", it).apply()
+@@ -172,8 +172,8 @@
+             })
+         }
+-        Text("估算文本达到窗口的 70% 时，允许摘录近期成功的长文本结果。细节需回查。", style = MaterialTheme.typography.bodySmall)
+-        Text("最近一次发送检查（全部会话）\n$latest", style = MaterialTheme.typography.bodySmall)
+-        Text(if (summary) "当前模型的自带总结已开启，可能与 Live Compact 重复处理历史。仅使用 Live Compact 时可关闭自带总结。"
+-            else "当前模型的自带总结已关闭。Live Compact 可独立运行。",
++        Text(stringResource(R.string.lc_pressure_info), style = MaterialTheme.typography.bodySmall)
++        Text(stringResource(R.string.lc_last) + "\n" + LiveCompactControl.render(androidx.compose.ui.platform.LocalContext.current, latest), style = MaterialTheme.typography.bodySmall)
++        Text(if (summary) stringResource(R.string.lc_summary_on)
++            else stringResource(R.string.lc_summary_off),
+             style = MaterialTheme.typography.bodySmall)
+     }
+--- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
++++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
+@@ -58,8 +58,8 @@
+             (!monitor(context) && !(prefs(context).getBoolean("enabled", true) && manual(context, chat)))) return
+         record(chat, window, size)
+-        val message = "预计输入 $size / $window，为预留 15% 安全空间并暂停发送。请点右上角圆圈手动优化，仍超限时减少附件或缩短输入。"
++        val message = "$size / $window · @guard_stop"
+         val run = start(chat)
+         finish(chat, run, message)
+-        throw java.io.IOException(message)
++        throw java.io.IOException(render(context, message))
+     }
+     data class Report(val start: Long, val status: String? = null) {
+@@ -68,5 +68,32 @@
+     }
+     val reports = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Report>>(emptyMap())
+-    val latest = kotlinx.coroutines.flow.MutableStateFlow("本次启动后暂无记录")
++    val latest = kotlinx.coroutines.flow.MutableStateFlow("@empty")
++
++    // Store language-independent status codes so existing reports follow locale changes.
++    fun render(ctx: android.content.Context, status: String): String =
++        status.split(" · ").joinToString(" · ") { part ->
++            when (part) {
++                "@guard_stop" -> ctx.getString(com.ai.assistance.operit.R.string.lc_guard_stop)
++                "@empty" -> ctx.getString(com.ai.assistance.operit.R.string.lc_empty)
++                "@failed" -> ctx.getString(com.ai.assistance.operit.R.string.lc_failed)
++                "@timeout" -> ctx.getString(com.ai.assistance.operit.R.string.lc_timeout)
++                "@unchanged" -> ctx.getString(com.ai.assistance.operit.R.string.lc_unchanged)
++                "@warm" -> ctx.getString(com.ai.assistance.operit.R.string.lc_warm)
++                "@load_failed" -> ctx.getString(com.ai.assistance.operit.R.string.lc_load_failed)
++                "@restored" -> ctx.getString(com.ai.assistance.operit.R.string.lc_restored)
++                "@high" -> ctx.getString(com.ai.assistance.operit.R.string.lc_high)
++                "@optimized" -> ctx.getString(com.ai.assistance.operit.R.string.lc_optimized)
++                "@partial" -> ctx.getString(com.ai.assistance.operit.R.string.lc_partial)
++                "@safe" -> ctx.getString(com.ai.assistance.operit.R.string.lc_safe)
++                "@verified" -> ctx.getString(com.ai.assistance.operit.R.string.lc_verified)
++                "部分归档失败，相关原文已保留" -> ctx.getString(com.ai.assistance.operit.R.string.lc_partial)
++                "没有可安全缩短的长文本" -> ctx.getString(com.ai.assistance.operit.R.string.lc_safe)
++                "已优化并校验本地归档" -> ctx.getString(com.ai.assistance.operit.R.string.lc_verified)
++                "处理异常，已保留原文" -> ctx.getString(com.ai.assistance.operit.R.string.lc_failed)
++                else -> if (part.startsWith("@saved:"))
++                    ctx.getString(com.ai.assistance.operit.R.string.lc_saved, part.substringAfter(':').toIntOrNull() ?: 0)
++                else part
++            }
++        }
+
+     @Synchronized fun start(chat: String): Report {
+@@ -293,5 +320,5 @@
+             val warming = current.metadata["lcWarm"] == true
+             val run = if (track) LiveCompactControl.start(chat) else null
+-            var outcome = "处理失败或取消"
++            var outcome = "@failed"
+             try {
+             val result =
+@@ -323,5 +350,5 @@
+                 )
+             ) {
+-                outcome = "超时，未应用压缩"
++                outcome = "@timeout"
+                 current.onHookTimeout?.invoke("$resolvedContainer:$resolvedHookId")
+                 break
+@@ -359,12 +386,12 @@
+                 val after = mutation?.preparedHistory?.sumOf { it.content.length } ?: before
+                 outcome = when {
+-                    after < before -> "已减少 ${before - after} 个文本字符"
++                    after < before -> "@saved:${before - after}"
+                     else -> (decoded as? JSONObject)?.optString("lcStatus")?.takeIf { it.isNotBlank() }
+-                        ?: "本轮未缩短"
++                        ?: "@unchanged"
+                 }
+             }
+             if (mutation != null) current = applyMutation(current, mutation)
+             } finally {
+-                if (run != null) LiveCompactControl.finish(chat, run, if (warming) "回合预压缩 · $outcome" else outcome)
++                if (run != null) LiveCompactControl.finish(chat, run, if (warming) "@warm · $outcome" else outcome)
+             }
+         }
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
+@@ -1673,13 +1673,13 @@
+         val prefs = LiveCompactControl.prefs(context)
+         if (isSummarizing.value) {
+-            showToast("正在总结，请稍候")
++            showToast(context.getString(com.ai.assistance.operit.R.string.lc_summary))
+             return
+         }
+         if (manual && !prefs.getBoolean("enabled", true)) {
+             when {
+-                !enableSummary.value -> showToast("请在上下文和总结中启用 Live Compact 或当前模型的对话总结")
+-                chatHistory.value.none { it.sender == "ai" || it.sender == "user" } -> showToast("当前会话还没有可总结的消息")
++                !enableSummary.value -> showToast(context.getString(com.ai.assistance.operit.R.string.lc_disabled))
++                chatHistory.value.none { it.sender == "ai" || it.sender == "user" } -> showToast(context.getString(com.ai.assistance.operit.R.string.lc_no_chat))
+                 else -> {
+-                    showToast("正在使用当前模型配置的原生总结")
++                    showToast(context.getString(com.ai.assistance.operit.R.string.lc_native))
+                     manuallySummarizeConversation()
+                 }
+@@ -1690,5 +1690,5 @@
+         val window = (maxWindowSizeInK.value * 1024).toLong()
+         if (manual && window < 4096L) {
+-            showToast("当前模型窗口尚未就绪或小于 4096")
++            showToast(context.getString(com.ai.assistance.operit.R.string.lc_window))
+             return
+         }
+@@ -1698,11 +1698,11 @@
+         val old = prefs.getBoolean(key, false)
+         viewModelScope.launch {
+-            var outcome = "未完成，已保留原记录"
++            var outcome = "@failed"
+             var completed = false
+             try {
+                 if (manual && !ToolPkgPromptHookBridge.liveCompactRegistered()) {
+                     if (!ToolPkgPromptHookBridge.restoreCompact()) {
+-                        outcome = "内置 Live Compact 加载失败，请在包管理器查看加载错误"
+-                        if (currentChatId.value == chat) showToast(outcome)
++                        outcome = "@load_failed"
++                        if (currentChatId.value == chat) showToast(LiveCompactControl.render(context, outcome))
+                         return@launch
+                     }
+@@ -1715,23 +1715,23 @@
+                     completed = !manual || run.manualApplied
+                     val detail = when {
+-                        !completed -> run.manualNote ?: "未应用压缩，请检查冻结状态、受保护内容或插件超时"
+-                        !manual -> "已恢复常规压缩"
+-                        after >= window * 0.85 -> "仍超安全线，请减少附件或缩短输入，发送保护仍生效"
+-                        after >= before -> "估算未下降，请检查冻结状态、附件和受保护内容"
+-                        else -> "本会话已使用优化模式，可在圆圈菜单恢复"
++                        !completed -> run.manualNote ?: "@failed"
++                        !manual -> "@restored"
++                        after >= window * 0.85 -> "@high"
++                        after >= before -> "@unchanged"
++                        else -> "@optimized"
+                     }
+-                    val limit = if (!completed && after >= window * 0.85) " · 仍超安全线" else ""
++                    val limit = if (!completed && after >= window * 0.85) " · @high" else ""
+                     val note = run.manualNote?.takeIf { completed && it.contains("失败") }?.let { " · $it" }.orEmpty()
+-                    outcome = "估算 $before → $after / $window · $detail$note$limit"
++                    outcome = "$before → $after / $window · $detail$note$limit"
+                 }
+             } catch (e: kotlinx.coroutines.CancellationException) {
+                 throw e
+             } catch (_: Exception) {
+-                outcome = "优化失败，已保留原记录，请检查工具包和存储空间"
++                outcome = "@failed"
+             } finally {
+                 if (!completed) prefs.edit().putBoolean(key, old).apply()
+                 LiveCompactControl.finish(chat, run, outcome)
+             }
+-            if (currentChatId.value == chat) showToast(outcome)
++            if (currentChatId.value == chat) showToast(LiveCompactControl.render(context, outcome))
+         }
+     }
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
+@@ -1680,5 +1680,5 @@
+         if (errorText.contains("context_length_exceeded", ignoreCase = true) ||
+             errorText.contains("exceeds the available context size", ignoreCase = true)) {
+-            throw IOException("上下文超限，已停止重复请求。请先总结或缩短历史、减少附件后重试。\n$errorText", exception)
++            throw IOException(context.getString(R.string.lc_overflow) + "\n$errorText", exception)
+         }
+
+--- a/app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFileSystemTools.kt
++++ b/app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFileSystemTools.kt
+@@ -691,5 +691,5 @@
+
+                 ToolProgressBus.update(toolName, roundBase + perRoundSearchSpan,
+-                    if (useEnglish) "Search planning $round/3 (up to 45s)" else "搜索规划 $round/3（最多等待 45 秒）")
++                    context.getString(com.ai.assistance.operit.R.string.lc_plan) + " $round/3 · ≤45s")
+                 val planStart = System.currentTimeMillis()
+                 val planRaw = requestModel(planPrompt, "planning round $round/3")
+@@ -751,5 +751,5 @@
+
+             if (issue != null && allCandidates.isEmpty()) {
+-                ToolProgressBus.update(toolName, 1f, if (useEnglish) "Search planning unavailable" else "搜索规划暂不可用")
++                ToolProgressBus.update(toolName, 1f, context.getString(com.ai.assistance.operit.R.string.lc_unavailable))
+                 return ToolResult(toolName = toolName, success = false, result = StringResultData(""),
+                     error = "$issue No local matches yet.")
+@@ -785,5 +785,5 @@
+             val ranking = if (issue != null) null else {
+                 ToolProgressBus.update(toolName, 0.85f,
+-                    if (useEnglish) "Ranking matches (up to 45s)" else "筛选匹配项（最多等待 45 秒）")
++                    context.getString(com.ai.assistance.operit.R.string.lc_rank) + " · ≤45s")
+                 requestModel(selectPrompt, "ranking")
+             }
+@@ -814,6 +814,5 @@
+             ToolProgressBus.update(toolName, 1f, when {
+                 issue == null -> "Search completed, found ${selectedCandidates.size}"
+-                useEnglish -> "Model unavailable. Returning local matches"
+-                else -> "模型暂不可用，已返回本地匹配项"
++                else -> context.getString(com.ai.assistance.operit.R.string.lc_fallback)
+             })
+             val overallElapsed = System.currentTimeMillis() - overallStartTime

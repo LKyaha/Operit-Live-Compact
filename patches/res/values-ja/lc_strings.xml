@@ -1,0 +1,51 @@
+<resources>
+    <string name="lc_recent">直近のリクエスト（%1$d 件）：</string>
+    <string name="lc_prefill">プロンプト処理（キャッシュを除く）</string>
+    <string name="lc_decode">トークン生成</string>
+    <string name="lc_ttft">最初のトークンまで</string>
+    <string name="lc_manual">コンテキストを手動で最適化</string>
+    <string name="lc_restore">通常の圧縮に戻す</string>
+    <string name="lc_local">Live Compact · 端末内で圧縮</string>
+    <string name="lc_native">標準の要約モデルを使用</string>
+    <string name="lc_disabled">Live Compact または会話の要約を有効にしてください</string>
+    <string name="lc_stop">先に生成を停止してください</string>
+    <string name="lc_summary">要約中…</string>
+    <string name="lc_busy">最適化中…</string>
+    <string name="lc_paused">自動圧縮は停止中です。アーカイブは参照できます。</string>
+    <string name="lc_loading">内蔵パッケージを確認中…</string>
+    <string name="lc_load_failed">読み込みに失敗しました。パッケージ管理でエラーを確認してください。</string>
+    <string name="lc_ready">全モデル・全キャラクターに登録済み</string>
+    <string name="lc_about">古いツール出力を短縮し、完了した段階を折りたたみます。原文は端末に平文で保存します。画像は圧縮せず、上限を超える場合があります。</string>
+    <string name="lc_policy">全体の圧縮方式</string>
+    <string name="lc_paper">paper-v1 · 論文準拠の推定</string>
+    <string name="lc_experimental">experimental · 適応型の推定</string>
+    <string name="lc_latest">latest · 標準</string>
+    <string name="lc_next">次の確認時から適用します。折りたたんだ履歴はそのままです。</string>
+    <string name="lc_guard">事前圧縮と送信保護</string>
+    <string name="lc_guard_info" formatted="false">使用率 70% で事前圧縮し、送信前の推定値が 85% 以上なら送信を止めます。</string>
+    <string name="lc_pressure">高負荷時に最近の長い結果も短縮</string>
+    <string name="lc_pressure_info" formatted="false">テキスト使用率 70% で最近の成功結果を抜粋します。詳細はアーカイブで参照できます。</string>
+    <string name="lc_last">全会話の直近の送信確認</string>
+    <string name="lc_summary_on">標準要約が有効です。重複を避けるには無効にして Live Compact のみを使えます。</string>
+    <string name="lc_summary_off">標準要約は無効です。Live Compact は単独で動作します。</string>
+    <string name="lc_empty">記録なし</string>
+    <string name="lc_no_chat">要約するメッセージがありません</string>
+    <string name="lc_window">未準備または4096トークン未満</string>
+    <string name="lc_failed">未完了。原文を保持しました</string>
+    <string name="lc_unchanged">短縮なし</string>
+    <string name="lc_restored">通常圧縮に戻しました</string>
+    <string name="lc_high">安全上限を超えています。添付や入力を減らしてください</string>
+    <string name="lc_optimized">最適化済み。リングのメニューで戻せます</string>
+    <string name="lc_timeout">タイムアウト。圧縮を省略しました</string>
+    <string name="lc_saved">%1$d 文字短縮</string>
+    <string name="lc_warm">事前圧縮</string>
+    <string name="lc_partial">一部保存失敗。原文を保持しました</string>
+    <string name="lc_safe">安全に短縮できる長文がありません</string>
+    <string name="lc_verified">保存確認済み</string>
+    <string name="lc_guard_stop">送信を停止しました。右上のリングで最適化してください</string>
+    <string name="lc_overflow">上限超過で再試行を停止しました。履歴や添付を減らしてください</string>
+    <string name="lc_plan">検索計画</string>
+    <string name="lc_rank">結果の選別</string>
+    <string name="lc_unavailable">検索計画は利用できません</string>
+    <string name="lc_fallback">モデルを利用できないためローカル結果を表示</string>
+</resources>

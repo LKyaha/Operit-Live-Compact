@@ -1,6 +1,12 @@
 import com.ai.assistance.operit.api.chat.LiveSpeed
 import kotlinx.coroutines.runBlocking
 fun main()=runBlocking {
+    for ((rate, label) in listOf(null to "", 0.0 to "", Double.NaN to "", 29.0 to "29",
+        29.3 to "29.3", 999.0 to "999", 1000.0 to "1K", 2000.0 to "2K", 2356.0 to "2.4K")) {
+        check(LiveSpeed.display(rate, true) == label)
+    }
+    check(LiveSpeed.display(null, false) == "0")
+    check(LiveSpeed.display(2365.0, false) == "2365")
     var t=0L
     val a=LiveSpeed.start("a",true){t}!!
     var called=false

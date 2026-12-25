@@ -1,0 +1,51 @@
+<resources>
+    <string name="lc_recent">Permintaan terkini (%1$d):</string>
+    <string name="lc_prefill">Pemprosesan prom (tanpa cache)</string>
+    <string name="lc_decode">Penjanaan token</string>
+    <string name="lc_ttft">Masa ke token pertama</string>
+    <string name="lc_manual">Optimumkan konteks secara manual</string>
+    <string name="lc_restore">Pulihkan pemampatan biasa</string>
+    <string name="lc_local">Live Compact · Pada peranti</string>
+    <string name="lc_native">Gunakan model ringkasan terbina dalam</string>
+    <string name="lc_disabled">Aktifkan Live Compact atau ringkasan sembang</string>
+    <string name="lc_stop">Hentikan penjanaan dahulu</string>
+    <string name="lc_summary">Sedang meringkaskan…</string>
+    <string name="lc_busy">Sedang mengoptimumkan…</string>
+    <string name="lc_paused">Pemampatan automatik dijeda. Arkib masih boleh dirujuk.</string>
+    <string name="lc_loading">Menyemak pakej terbina dalam…</string>
+    <string name="lc_load_failed">Gagal memuatkan Live Compact. Semak pengurus pakej.</string>
+    <string name="lc_ready">Didaftarkan untuk semua model dan watak</string>
+    <string name="lc_about">Memendekkan hasil lama dan melipat peringkat selesai. Teks asal disimpan pada peranti tanpa penyulitan. Imej tidak dimampatkan dan had masih boleh dilampaui.</string>
+    <string name="lc_policy">Strategi pemampatan global</string>
+    <string name="lc_paper">paper-v1 · Anggaran berdasarkan kajian</string>
+    <string name="lc_experimental">experimental · Anggaran adaptif</string>
+    <string name="lc_latest">latest · Lalai</string>
+    <string name="lc_next">Berkuat kuasa pada semakan seterusnya. Sejarah kekal terlipat.</string>
+    <string name="lc_guard">Prapemampatan dan perlindungan penghantaran</string>
+    <string name="lc_guard_info" formatted="false">Mampatkan pada 70%. Jeda penghantaran jika anggaran masih mencapai 85%.</string>
+    <string name="lc_pressure">Pendekkan hasil besar terkini apabila penggunaan tinggi</string>
+    <string name="lc_pressure_info" formatted="false">Pada 70% teks, hasil terkini yang berjaya boleh dipetik. Rujuk arkib untuk butiran.</string>
+    <string name="lc_last">Semakan terakhir semua sembang</string>
+    <string name="lc_summary_on">Ringkasan terbina dalam aktif. Matikannya untuk menggunakan Live Compact sahaja dan mengelakkan pemprosesan berganda.</string>
+    <string name="lc_summary_off">Ringkasan dimatikan. Live Compact boleh berfungsi sendiri.</string>
+    <string name="lc_empty">Tiada rekod</string>
+    <string name="lc_no_chat">Tiada mesej untuk diringkaskan</string>
+    <string name="lc_window">Konteks belum tersedia atau kurang daripada 4096 token</string>
+    <string name="lc_failed">Belum selesai. Teks asal disimpan.</string>
+    <string name="lc_unchanged">Tiada pengurangan</string>
+    <string name="lc_restored">Pemampatan biasa dipulihkan</string>
+    <string name="lc_high">Had masih dilampaui. Kurangkan lampiran atau teks.</string>
+    <string name="lc_optimized">Dioptimumkan. Pulihkan dari menu bulatan.</string>
+    <string name="lc_timeout">Tamat masa. Pemampatan dilangkau.</string>
+    <string name="lc_saved">%1$d aksara dikurangkan</string>
+    <string name="lc_warm">Prapemampatan</string>
+    <string name="lc_partial">Arkib separa. Teks asal disimpan.</string>
+    <string name="lc_safe">Tiada teks panjang yang selamat dipendekkan</string>
+    <string name="lc_verified">Arkib disahkan</string>
+    <string name="lc_guard_stop">Penghantaran dijeda. Optimumkan melalui bulatan kanan atas.</string>
+    <string name="lc_overflow">Had dilampaui. Cubaan dihentikan. Kurangkan sejarah atau lampiran.</string>
+    <string name="lc_plan">Perancangan carian</string>
+    <string name="lc_rank">Menyusun hasil</string>
+    <string name="lc_unavailable">Perancangan tidak tersedia</string>
+    <string name="lc_fallback">Model tidak tersedia. Hasil tempatan.</string>
+</resources>

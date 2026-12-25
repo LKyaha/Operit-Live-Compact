@@ -1,0 +1,51 @@
+<resources>
+    <string name="lc_recent">Permintaan terbaru (%1$d):</string>
+    <string name="lc_prefill">Pemrosesan prompt (tanpa cache)</string>
+    <string name="lc_decode">Pembuatan token</string>
+    <string name="lc_ttft">Waktu ke token pertama</string>
+    <string name="lc_manual">Optimalkan konteks secara manual</string>
+    <string name="lc_restore">Pulihkan kompresi normal</string>
+    <string name="lc_local">Live Compact · Di perangkat</string>
+    <string name="lc_native">Gunakan model ringkasan bawaan</string>
+    <string name="lc_disabled">Aktifkan Live Compact atau ringkasan obrolan</string>
+    <string name="lc_stop">Hentikan pembuatan terlebih dahulu</string>
+    <string name="lc_summary">Meringkas…</string>
+    <string name="lc_busy">Mengoptimalkan…</string>
+    <string name="lc_paused">Kompresi otomatis dijeda. Arsip tetap tersedia.</string>
+    <string name="lc_loading">Memeriksa paket bawaan…</string>
+    <string name="lc_load_failed">Gagal memuat Live Compact. Periksa pengelola paket.</string>
+    <string name="lc_ready">Terdaftar untuk semua model dan karakter</string>
+    <string name="lc_about">Mempersingkat hasil lama dan menciutkan tahap selesai. Teks asli disimpan lokal tanpa enkripsi. Gambar tidak dikompresi sehingga batas masih bisa terlampaui.</string>
+    <string name="lc_policy">Strategi kompresi global</string>
+    <string name="lc_paper">paper-v1 · Estimasi berbasis makalah</string>
+    <string name="lc_experimental">experimental · Estimasi adaptif</string>
+    <string name="lc_latest">latest · Bawaan</string>
+    <string name="lc_next">Berlaku pada pemeriksaan berikutnya. Riwayat tetap diciutkan.</string>
+    <string name="lc_guard">Prakompresi dan perlindungan pengiriman</string>
+    <string name="lc_guard_info" formatted="false">Kompres pada 70%. Tunda pengiriman jika perkiraan masih mencapai 85%.</string>
+    <string name="lc_pressure">Persingkat hasil besar terbaru saat penggunaan tinggi</string>
+    <string name="lc_pressure_info" formatted="false">Pada 70% teks, hasil terbaru yang berhasil dapat diringkas. Lihat arsip untuk detail.</string>
+    <string name="lc_last">Pemeriksaan terakhir semua obrolan</string>
+    <string name="lc_summary_on">Ringkasan bawaan aktif. Nonaktifkan agar hanya Live Compact yang memproses riwayat.</string>
+    <string name="lc_summary_off">Ringkasan nonaktif. Live Compact dapat berjalan sendiri.</string>
+    <string name="lc_empty">Belum ada catatan</string>
+    <string name="lc_no_chat">Tidak ada pesan untuk diringkas</string>
+    <string name="lc_window">Konteks belum siap atau kurang dari 4096 token</string>
+    <string name="lc_failed">Belum selesai. Teks asli disimpan.</string>
+    <string name="lc_unchanged">Tidak berkurang</string>
+    <string name="lc_restored">Kompresi normal dipulihkan</string>
+    <string name="lc_high">Masih melebihi batas. Kurangi lampiran atau teks.</string>
+    <string name="lc_optimized">Dioptimalkan. Pulihkan dari menu lingkaran.</string>
+    <string name="lc_timeout">Waktu habis. Kompresi dilewati.</string>
+    <string name="lc_saved">Berkurang %1$d karakter</string>
+    <string name="lc_warm">Prakompresi</string>
+    <string name="lc_partial">Arsip sebagian. Teks asli disimpan.</string>
+    <string name="lc_safe">Tidak ada teks panjang yang aman dipersingkat</string>
+    <string name="lc_verified">Arsip diverifikasi</string>
+    <string name="lc_guard_stop">Pengiriman dijeda. Optimalkan dari lingkaran kanan atas.</string>
+    <string name="lc_overflow">Batas terlampaui. Percobaan dihentikan. Kurangi riwayat atau lampiran.</string>
+    <string name="lc_plan">Perencanaan pencarian</string>
+    <string name="lc_rank">Mengurutkan hasil</string>
+    <string name="lc_unavailable">Perencanaan tidak tersedia</string>
+    <string name="lc_fallback">Model tidak tersedia. Hasil lokal.</string>
+</resources>

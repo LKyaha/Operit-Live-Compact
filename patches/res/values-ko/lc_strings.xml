@@ -1,0 +1,51 @@
+<resources>
+    <string name="lc_recent">최근 요청 %1$d건:</string>
+    <string name="lc_prefill">프롬프트 처리(캐시 제외)</string>
+    <string name="lc_decode">토큰 생성</string>
+    <string name="lc_ttft">첫 토큰 지연</string>
+    <string name="lc_manual">컨텍스트 수동 최적화</string>
+    <string name="lc_restore">일반 압축으로 복원</string>
+    <string name="lc_local">Live Compact · 기기 내 압축</string>
+    <string name="lc_native">기본 요약 모델 사용</string>
+    <string name="lc_disabled">Live Compact 또는 대화 요약을 켜세요</string>
+    <string name="lc_stop">먼저 생성을 중지하세요</string>
+    <string name="lc_summary">요약 중…</string>
+    <string name="lc_busy">최적화 중…</string>
+    <string name="lc_paused">자동 압축이 중지되었습니다. 보관 기록은 조회할 수 있습니다.</string>
+    <string name="lc_loading">내장 패키지 확인 중…</string>
+    <string name="lc_load_failed">로드 실패. 패키지 관리자에서 오류를 확인하세요.</string>
+    <string name="lc_ready">모든 모델 및 캐릭터에 등록됨</string>
+    <string name="lc_about">이전 도구 출력과 완료된 단계를 줄입니다. 원문은 기기에 평문으로 저장됩니다. 이미지는 압축하지 않아 한도를 넘을 수 있습니다.</string>
+    <string name="lc_policy">전체 압축 방식</string>
+    <string name="lc_paper">paper-v1 · 논문 기반 추정</string>
+    <string name="lc_experimental">experimental · 적응형 추정</string>
+    <string name="lc_latest">latest · 기본값</string>
+    <string name="lc_next">다음 검사부터 적용합니다. 접힌 기록은 유지됩니다.</string>
+    <string name="lc_guard">사전 압축 및 전송 보호</string>
+    <string name="lc_guard_info" formatted="false">70%에서 미리 압축하고 전송 전에도 85% 이상이면 전송을 중지합니다.</string>
+    <string name="lc_pressure">사용량이 높으면 최근 긴 결과도 압축</string>
+    <string name="lc_pressure_info" formatted="false">텍스트 사용량 70%부터 최근 성공 결과를 발췌합니다. 세부 내용은 보관 기록에서 확인하세요.</string>
+    <string name="lc_last">모든 대화의 최근 전송 검사</string>
+    <string name="lc_summary_on">기본 요약이 켜져 있습니다. 중복 처리를 피하려면 끄고 Live Compact만 사용하세요.</string>
+    <string name="lc_summary_off">기본 요약 꺼짐. Live Compact는 독립적으로 작동합니다.</string>
+    <string name="lc_empty">기록 없음</string>
+    <string name="lc_no_chat">요약할 메시지가 없습니다</string>
+    <string name="lc_window">준비되지 않았거나 4096 토큰 미만</string>
+    <string name="lc_failed">미완료. 원본 유지</string>
+    <string name="lc_unchanged">줄어들지 않음</string>
+    <string name="lc_restored">일반 압축 복원됨</string>
+    <string name="lc_high">안전 한도 초과. 첨부 파일이나 입력을 줄이세요</string>
+    <string name="lc_optimized">최적화됨. 원형 메뉴에서 복원 가능</string>
+    <string name="lc_timeout">시간 초과로 압축 건너뜀</string>
+    <string name="lc_saved">%1$d자 감소</string>
+    <string name="lc_warm">사전 압축</string>
+    <string name="lc_partial">일부 보관 실패. 원본 유지</string>
+    <string name="lc_safe">안전하게 줄일 긴 텍스트 없음</string>
+    <string name="lc_verified">보관 확인됨</string>
+    <string name="lc_guard_stop">전송 일시 중지. 오른쪽 위 원에서 최적화하세요</string>
+    <string name="lc_overflow">한도 초과로 재시도 중지. 기록이나 첨부를 줄이세요</string>
+    <string name="lc_plan">검색 계획</string>
+    <string name="lc_rank">결과 정렬</string>
+    <string name="lc_unavailable">검색 계획 사용 불가</string>
+    <string name="lc_fallback">모델 사용 불가. 로컬 결과 표시</string>
+</resources>

@@ -1,0 +1,51 @@
+<resources>
+    <string name="lc_recent">Solicitări recente (%1$d):</string>
+    <string name="lc_prefill">Procesarea promptului (fără cache)</string>
+    <string name="lc_decode">Generare de tokenuri</string>
+    <string name="lc_ttft">Timp până la primul token</string>
+    <string name="lc_manual">Optimizează manual contextul</string>
+    <string name="lc_restore">Revino la comprimarea normală</string>
+    <string name="lc_local">Live Compact · Pe dispozitiv</string>
+    <string name="lc_native">Folosește modelul integrat de rezumare</string>
+    <string name="lc_disabled">Activează Live Compact sau rezumatele conversației</string>
+    <string name="lc_stop">Oprește mai întâi generarea</string>
+    <string name="lc_summary">Se rezumă…</string>
+    <string name="lc_busy">Se optimizează…</string>
+    <string name="lc_paused">Comprimarea automată e suspendată. Arhivele rămân disponibile.</string>
+    <string name="lc_loading">Se verifică pachetele integrate…</string>
+    <string name="lc_load_failed">Live Compact nu a fost încărcat. Verifică managerul de pachete.</string>
+    <string name="lc_ready">Înregistrat pentru toate modelele și personajele</string>
+    <string name="lc_about">Scurtează rezultatele vechi și restrânge etapele încheiate. Originalele se păstrează local în clar. Imaginile rămân necomprimate și limita poate fi depășită.</string>
+    <string name="lc_policy">Strategie globală de comprimare</string>
+    <string name="lc_paper">paper-v1 · Estimare din studiu</string>
+    <string name="lc_experimental">experimental · Estimare adaptivă</string>
+    <string name="lc_latest">latest · Implicită</string>
+    <string name="lc_next">Se aplică la următoarea verificare. Istoricul restrâns rămâne la fel.</string>
+    <string name="lc_guard">Precomprimare și protecție la trimitere</string>
+    <string name="lc_guard_info" formatted="false">Comprimă la 70%. Suspendă trimiterea dacă estimarea încă atinge 85%.</string>
+    <string name="lc_pressure">Scurtează rezultatele recente mari la utilizare ridicată</string>
+    <string name="lc_pressure_info" formatted="false">La 70% text se pot extrage fragmente din rezultatele recente reușite. Detaliile rămân în arhivă.</string>
+    <string name="lc_last">Ultima verificare din toate conversațiile</string>
+    <string name="lc_summary_on">Rezumatele integrate sunt active. Dezactivează-le pentru a folosi doar Live Compact.</string>
+    <string name="lc_summary_off">Rezumatele sunt dezactivate. Live Compact funcționează independent.</string>
+    <string name="lc_empty">Fără înregistrări</string>
+    <string name="lc_no_chat">Nu există mesaje de rezumat</string>
+    <string name="lc_window">Context indisponibil sau sub 4096 de tokenuri</string>
+    <string name="lc_failed">Incomplet. Originalele au fost păstrate.</string>
+    <string name="lc_unchanged">Nicio reducere</string>
+    <string name="lc_restored">Comprimare normală restabilită</string>
+    <string name="lc_high">Încă peste limită. Redu atașamentele sau textul.</string>
+    <string name="lc_optimized">Optimizat. Restabilește din meniul circular.</string>
+    <string name="lc_timeout">Timp expirat. Comprimare omisă.</string>
+    <string name="lc_saved">Cu %1$d caractere mai puțin</string>
+    <string name="lc_warm">Precomprimare</string>
+    <string name="lc_partial">Arhivare parțială. Originalele sunt păstrate.</string>
+    <string name="lc_safe">Nu există text lung care poate fi scurtat în siguranță</string>
+    <string name="lc_verified">Arhivă verificată</string>
+    <string name="lc_guard_stop">Trimitere suspendată. Optimizează din cercul din dreapta sus.</string>
+    <string name="lc_overflow">Limită depășită. Reîncercări oprite. Redu istoricul sau atașamentele.</string>
+    <string name="lc_plan">Planificarea căutării</string>
+    <string name="lc_rank">Sortarea rezultatelor</string>
+    <string name="lc_unavailable">Planificare indisponibilă</string>
+    <string name="lc_fallback">Model indisponibil. Rezultate locale.</string>
+</resources>

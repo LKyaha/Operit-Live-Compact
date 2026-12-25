@@ -17,6 +17,15 @@ internal class LiveSpeed private constructor(
         val ttft get() = recent.firstOrNull()?.waitMs
     }
     companion object {
+        fun display(value: Double?, compact: Boolean): String {
+            val empty = if (compact) "" else "0"
+            if (value == null || !value.isFinite() || value <= 0) return empty
+            val kilo = compact && value >= 1000
+            val n = if (kilo) value / 1000 else value
+            val text = String.format(java.util.Locale.ROOT, "%.1f", n).removeSuffix(".0")
+            return if (text == "0") empty else if (kilo) text + "K" else text
+        }
+
         val history = MutableStateFlow<Map<String, Stats>>(emptyMap())
         @Synchronized private fun complete(chat: String, id: Long, continuation: Boolean, waitMs: Long?) {
             val r = rates.value[chat]?.takeIf { it.serial == id } ?: return

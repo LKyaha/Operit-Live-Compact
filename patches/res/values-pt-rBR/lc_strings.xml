@@ -1,0 +1,51 @@
+<resources>
+    <string name="lc_recent">Solicitações recentes (%1$d):</string>
+    <string name="lc_prefill">Processamento do prompt (sem cache)</string>
+    <string name="lc_decode">Geração de tokens</string>
+    <string name="lc_ttft">Tempo até o primeiro token</string>
+    <string name="lc_manual">Otimizar contexto manualmente</string>
+    <string name="lc_restore">Restaurar compressão normal</string>
+    <string name="lc_local">Live Compact · No dispositivo</string>
+    <string name="lc_native">Usar o modelo de resumo integrado</string>
+    <string name="lc_disabled">Ative o Live Compact ou os resumos da conversa</string>
+    <string name="lc_stop">Pare a geração primeiro</string>
+    <string name="lc_summary">Resumindo…</string>
+    <string name="lc_busy">Otimizando…</string>
+    <string name="lc_paused">Compressão automática pausada. Os arquivos continuam disponíveis.</string>
+    <string name="lc_loading">Verificando pacotes integrados…</string>
+    <string name="lc_load_failed">Falha ao carregar o Live Compact. Verifique o gerenciador de pacotes.</string>
+    <string name="lc_ready">Registrado para todos os modelos e personagens</string>
+    <string name="lc_about">Encurta resultados antigos e recolhe etapas concluídas. Os originais ficam em texto simples no dispositivo. As imagens não são comprimidas e o limite ainda pode ser excedido.</string>
+    <string name="lc_policy">Estratégia de compressão global</string>
+    <string name="lc_paper">paper-v1 · Estimativa do artigo</string>
+    <string name="lc_experimental">experimental · Estimativa adaptativa</string>
+    <string name="lc_latest">latest · Padrão</string>
+    <string name="lc_next">Vale na próxima verificação. O histórico recolhido permanece assim.</string>
+    <string name="lc_guard">Pré-compressão e proteção de envio</string>
+    <string name="lc_guard_info" formatted="false">Comprime ao atingir 70%. Pausa o envio se a estimativa ainda atingir 85%.</string>
+    <string name="lc_pressure">Encurtar resultados recentes longos com uso alto</string>
+    <string name="lc_pressure_info" formatted="false">Com 70% de texto, os resultados recentes bem-sucedidos podem ser abreviados. Veja detalhes no arquivo.</string>
+    <string name="lc_last">Última verificação em todas as conversas</string>
+    <string name="lc_summary_on">Resumos integrados ativos. Desative para usar apenas o Live Compact e evitar duplicação.</string>
+    <string name="lc_summary_off">Resumos desativados. O Live Compact funciona sozinho.</string>
+    <string name="lc_empty">Sem registros</string>
+    <string name="lc_no_chat">Sem mensagens para resumir</string>
+    <string name="lc_window">Contexto indisponível ou inferior a 4096 tokens</string>
+    <string name="lc_failed">Incompleto. Originais mantidos.</string>
+    <string name="lc_unchanged">Sem redução</string>
+    <string name="lc_restored">Compressão normal restaurada</string>
+    <string name="lc_high">Acima do limite. Reduza anexos ou texto.</string>
+    <string name="lc_optimized">Otimizado. Restaure no menu circular.</string>
+    <string name="lc_timeout">Tempo esgotado. Sem compressão.</string>
+    <string name="lc_saved">%1$d caracteres a menos</string>
+    <string name="lc_warm">Pré-compressão</string>
+    <string name="lc_partial">Arquivo parcial. Originais mantidos.</string>
+    <string name="lc_safe">Sem texto longo que possa ser encurtado com segurança</string>
+    <string name="lc_verified">Arquivo verificado</string>
+    <string name="lc_guard_stop">Envio pausado. Otimize pelo círculo superior direito.</string>
+    <string name="lc_overflow">Limite excedido. Tentativas suspensas. Reduza o histórico ou anexos.</string>
+    <string name="lc_plan">Planejamento da busca</string>
+    <string name="lc_rank">Ordenando resultados</string>
+    <string name="lc_unavailable">Planejamento indisponível</string>
+    <string name="lc_fallback">Modelo indisponível. Resultados locais.</string>
+</resources>

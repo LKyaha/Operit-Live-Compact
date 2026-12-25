@@ -1,0 +1,51 @@
+<resources>
+    <string name="lc_recent">最近 %1$d 次请求：</string>
+    <string name="lc_prefill">提示词处理（不含已缓存）</string>
+    <string name="lc_decode">Token 生成</string>
+    <string name="lc_ttft">首字延迟</string>
+    <string name="lc_manual">手动优化上下文</string>
+    <string name="lc_restore">恢复常规压缩</string>
+    <string name="lc_local">Live Compact · 本地压缩</string>
+    <string name="lc_native">原生总结 · 调用总结模型</string>
+    <string name="lc_disabled">请先启用 Live Compact 或对话总结</string>
+    <string name="lc_stop">请先停止生成</string>
+    <string name="lc_summary">正在总结</string>
+    <string name="lc_busy">正在优化</string>
+    <string name="lc_paused">已暂停自动压缩，仍可回查归档</string>
+    <string name="lc_loading">正在检查内置包</string>
+    <string name="lc_load_failed">内置包加载失败，请在包管理器查看错误</string>
+    <string name="lc_ready">已注册，对所有模型和角色生效</string>
+    <string name="lc_about">缩短旧工具输出，折叠已完成阶段。原文以明文保存在本机。图片不会压缩，仍可能超限。</string>
+    <string name="lc_policy">全局压缩策略</string>
+    <string name="lc_paper">paper-v1 · 论文版折叠估算</string>
+    <string name="lc_experimental">experimental · 自适应估算</string>
+    <string name="lc_latest">latest · 默认策略</string>
+    <string name="lc_next">下次检查上下文时生效，已折叠的历史不会自动展开。</string>
+    <string name="lc_guard">回合预压缩和发送保护</string>
+    <string name="lc_guard_info" formatted="false">占用达 70% 时预压缩。发送前估算仍达 85% 时暂停发送。</string>
+    <string name="lc_pressure">高占用时压缩近期大段工具结果</string>
+    <string name="lc_pressure_info" formatted="false">文本占用达 70% 时，可摘录近期成功的工具结果。详情可回查。</string>
+    <string name="lc_last">最近一次发送检查（全部会话）</string>
+    <string name="lc_summary_on">自带总结已开启。只用 Live Compact 时可关闭，以免重复处理。</string>
+    <string name="lc_summary_off">自带总结已关闭，Live Compact 可独立运行。</string>
+    <string name="lc_empty">暂无记录</string>
+    <string name="lc_no_chat">暂无可总结的消息</string>
+    <string name="lc_window">模型窗口未就绪或小于 4096</string>
+    <string name="lc_failed">未完成，已保留原记录</string>
+    <string name="lc_unchanged">本轮未缩短</string>
+    <string name="lc_restored">已恢复常规压缩</string>
+    <string name="lc_high">仍超安全线，请减少附件或缩短输入</string>
+    <string name="lc_optimized">已优化，可在圆圈菜单恢复</string>
+    <string name="lc_timeout">超时，未应用压缩</string>
+    <string name="lc_saved">已减少 %1$d 个文本字符</string>
+    <string name="lc_warm">回合预压缩</string>
+    <string name="lc_partial">部分归档失败，相关原文已保留</string>
+    <string name="lc_safe">没有可安全缩短的长文本</string>
+    <string name="lc_verified">已校验归档</string>
+    <string name="lc_guard_stop">已暂停发送，请点右上角圆圈优化上下文</string>
+    <string name="lc_overflow">上下文超限，已停止重试。请缩短历史或减少附件。</string>
+    <string name="lc_plan">搜索规划</string>
+    <string name="lc_rank">筛选匹配项</string>
+    <string name="lc_unavailable">搜索规划暂不可用</string>
+    <string name="lc_fallback">模型暂不可用，已返回本地匹配项</string>
+</resources>

@@ -1,0 +1,51 @@
+<resources>
+    <string name="lc_recent">Recent requests (%1$d):</string>
+    <string name="lc_prefill">Prompt Processing (excl. cached)</string>
+    <string name="lc_decode">Token Generation</string>
+    <string name="lc_ttft">TTFT</string>
+    <string name="lc_manual">Optimize context manually</string>
+    <string name="lc_restore">Restore normal compression</string>
+    <string name="lc_local">Live Compact · On device</string>
+    <string name="lc_native">Use the built-in summary model</string>
+    <string name="lc_disabled">Enable Live Compact or chat summaries first</string>
+    <string name="lc_stop">Stop generation first</string>
+    <string name="lc_summary">Summarizing…</string>
+    <string name="lc_busy">Optimizing…</string>
+    <string name="lc_paused">Auto compression paused. Archives remain available.</string>
+    <string name="lc_loading">Checking bundled tools…</string>
+    <string name="lc_load_failed">Could not load Live Compact. Check the package manager.</string>
+    <string name="lc_ready">Registered for all models and characters</string>
+    <string name="lc_about">Shortens old tool output and folds completed stages. Originals are stored locally as plain text. Images stay intact, so requests may still exceed the limit.</string>
+    <string name="lc_policy">Global compression strategy</string>
+    <string name="lc_paper">paper-v1 · Paper-based estimate</string>
+    <string name="lc_experimental">experimental · Adaptive estimate</string>
+    <string name="lc_latest">latest · Default</string>
+    <string name="lc_next">Applies at the next context check. Folded history stays folded.</string>
+    <string name="lc_guard">Pre-compression and send protection</string>
+    <string name="lc_guard_info" formatted="false">Pre-compress at 70%. Pause if estimated usage still reaches 85% before sending.</string>
+    <string name="lc_pressure">Shorten recent large results at high usage</string>
+    <string name="lc_pressure_info" formatted="false">At 70% text usage, successful recent results may be excerpted. Look up details in the archive.</string>
+    <string name="lc_last">Last check across all chats</string>
+    <string name="lc_summary_on">Built-in summaries are on. Turn them off to use only Live Compact and avoid duplicate processing.</string>
+    <string name="lc_summary_off">Built-in summaries are off. Live Compact works independently.</string>
+    <string name="lc_empty">No checks yet</string>
+    <string name="lc_no_chat">No messages to summarize</string>
+    <string name="lc_window">Context not ready or under 4096 tokens</string>
+    <string name="lc_failed">Incomplete. Originals kept.</string>
+    <string name="lc_unchanged">No reduction</string>
+    <string name="lc_restored">Normal compression restored</string>
+    <string name="lc_high">Still above the safe limit. Remove attachments or shorten the input.</string>
+    <string name="lc_optimized">Optimized. Restore from the ring menu.</string>
+    <string name="lc_timeout">Timed out. Compression skipped.</string>
+    <string name="lc_saved">Removed %1$d characters</string>
+    <string name="lc_warm">Pre-compression</string>
+    <string name="lc_partial">Partial archive failure. Originals kept.</string>
+    <string name="lc_safe">No long text can safely be shortened.</string>
+    <string name="lc_verified">Archive verified</string>
+    <string name="lc_guard_stop">Sending paused. Optimize context from the top-right ring.</string>
+    <string name="lc_overflow">Context limit exceeded. Retries stopped. Shorten history or remove attachments.</string>
+    <string name="lc_plan">Search planning</string>
+    <string name="lc_rank">Ranking matches</string>
+    <string name="lc_unavailable">Search planning unavailable</string>
+    <string name="lc_fallback">Model unavailable. Showing local matches.</string>
+</resources>
