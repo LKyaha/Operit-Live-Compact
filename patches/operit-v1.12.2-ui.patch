@@ -27,10 +27,10 @@
                          onDismissRequest = { setShowDetailedStats(false) },
                          modifier =
 -                                Modifier.width(IntrinsicSize.Min)
-+                                Modifier.width(280.dp)
++                                Modifier.widthIn(max = 248.dp).width(IntrinsicSize.Max)
                                          .background(MaterialTheme.colorScheme.surface)
                  ) {
-@@ -258,28 +260,28 @@
+@@ -258,28 +260,49 @@
                      val canOptimize = !busy && !nativeBusy && recoveryChat.isNotBlank() && recoveryChat !in activeStreamingChatIds
                      val manual = LiveCompactControl.manual(context, recoveryChat)
 -                    DropdownMenuItem(
@@ -56,10 +56,31 @@
                              setShowDetailedStats(false)
                              actualViewModel.optimizeLiveCompact(recoveryChat, true)
                          }
--                    )
 +                    ) {
 +                        Text(stringResource(R.string.lc_manual), fontWeight = FontWeight.Bold)
 +                    }
++                    val summaries by LiveSpeed.history.collectAsState()
++                    // Inherit the host menu's disabled text color for every read-only metric.
++                    DropdownMenuItem(
++                        enabled = false, onClick = {},
++                        text = {
++                            Column(verticalArrangement = Arrangement.spacedBy(6.dp),
++                                modifier = Modifier.padding(vertical = 6.dp)) {
++                                Text(stringResource(R.string.context_window, currentWindowSize))
++                                Text(stringResource(R.string.input_tokens, inputTokenCount))
++                                Text(stringResource(R.string.output_tokens, outputTokenCount))
++                                Text(stringResource(R.string.total_tokens, totalTokenCount),
++                                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
++                                HorizontalDivider(Modifier.padding(vertical = 2.dp))
++                                SpeedHistory(summaries[recoveryChat])
++                            }
++                        }
+                     )
+-                    val summaries by LiveSpeed.history.collectAsState()
+-                    SpeedHistory(summaries[recoveryChat])
+-                    if (manual && LiveCompactControl.prefs(context).getBoolean("enabled", true)) DropdownMenuItem(
+-                        text = { Text("恢复常规压缩") },
++                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 +                    Text(stringResource(when {
 +                        nativeBusy -> R.string.lc_summary
 +                        busy -> R.string.lc_busy
@@ -69,14 +90,16 @@
 +                        else -> R.string.lc_disabled
 +                    }), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
 +                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                     val summaries by LiveSpeed.history.collectAsState()
-                     SpeedHistory(summaries[recoveryChat])
-                     if (manual && LiveCompactControl.prefs(context).getBoolean("enabled", true)) DropdownMenuItem(
--                        text = { Text("恢复常规压缩") },
++                    if (lcReport != null) Text(
++                        lcReport.status?.let { LiveCompactControl.render(context, it) }
++                            ?: (stringResource(R.string.lc_busy) + " " + seconds.value + "s"),
++                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
++                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                    if (manual && lcEnabled) DropdownMenuItem(
 +                        text = { Text(stringResource(R.string.lc_restore)) },
                          enabled = canOptimize,
                          onClick = {
-@@ -288,10 +290,10 @@
+@@ -288,45 +311,4 @@
                          }
                      )
 -                    if (lcReport != null) DropdownMenuItem(
@@ -85,15 +108,44 @@
 -                        },
 -                        onClick = { setShowDetailedStats(false) }
 -                    )
-+                    if (lcReport != null) Text(
-+                        lcReport.status?.let { LiveCompactControl.render(context, it) }
-+                            ?: (stringResource(R.string.lc_busy) + " " + seconds.value + "s"),
-+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                     DropdownMenuItem(
-                         text = { Text(stringResource(R.string.context_window, currentWindowSize)) },
-@@ -335,43 +337,40 @@
+-                    DropdownMenuItem(
+-                        text = { Text(stringResource(R.string.context_window, currentWindowSize)) },
+-                        onClick = {},
+-                        enabled = false
+-                    )
+-                    
+-                    DropdownMenuItem(
+-                            text = { Text(stringResource(R.string.input_tokens, inputTokenCount)) },
+-                            onClick = {},
+-                            enabled = false
+-                    )
+-                    DropdownMenuItem(
+-                            text = {
+-                                Text(stringResource(R.string.output_tokens, outputTokenCount))
+-                            },
+-                            onClick = {},
+-                            enabled = false
+-                    )
+-                    DropdownMenuItem(
+-                            text = {
+-                                Text(
+-                                        stringResource(R.string.total_tokens, totalTokenCount),
+-                                        style =
+-                                                MaterialTheme.typography.bodyMedium.copy(
+-                                                        fontWeight =
+-                                                                androidx.compose.ui.text.font
+-                                                                        .FontWeight.Bold
+-                                                ),
+-                                        color = MaterialTheme.colorScheme.primary
+-                                )
+-                            },
+-                            onClick = {},
+-                            enabled = false
+-                    )
+-                    
+                 }
+             }
+@@ -335,31 +317,21 @@
  }
 
 -private fun speedText(value: Double?, compact: Boolean = false): String {
@@ -123,31 +175,24 @@
 -    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
 -        Text("$label：", fontWeight = FontWeight.Bold, fontSize = 12.sp)
 -        Text(value, fontSize = 12.sp)
--    }
-+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-+    val body = MaterialTheme.typography.bodyMedium
-+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-+        Text(stringResource(R.string.lc_recent, stats?.recent?.size ?: 0),
-+            style = body, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-+        SpeedMetric(stringResource(R.string.lc_prefill), stats?.meanP)
-+        SpeedMetric(stringResource(R.string.lc_decode), stats?.meanD)
-+        val seconds = stats?.ttft?.let { String.format(java.util.Locale.ROOT, "%.2f", it / 1000.0) } ?: "0"
-+        Row(verticalAlignment = Alignment.CenterVertically) {
-+            Text(stringResource(R.string.lc_ttft), Modifier.weight(1f, fill = false),
-+                style = body, fontWeight = FontWeight.Bold, color = muted)
-+            Text(seconds + " s", Modifier.padding(start = 28.dp), style = body, color = MaterialTheme.colorScheme.primary)
-+        }
++    val seconds = stats?.ttft?.let { String.format(java.util.Locale.ROOT, "%.2f", it / 1000.0) } ?: "0"
++    Text(stringResource(R.string.lc_recent, stats?.recent?.size ?: 0))
++    SpeedMetric(stringResource(R.string.lc_prefill), stats?.meanP)
++    SpeedMetric(stringResource(R.string.lc_decode), stats?.meanD)
++    Row(verticalAlignment = Alignment.CenterVertically) {
++        Text(stringResource(R.string.lc_ttft), Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold)
++        Text(seconds + " s", Modifier.padding(start = 28.dp))
 +    }
 +}
 +
 +@Composable
 +private fun SpeedMetric(label: String, value: Double?) {
-+    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-+    Text(LiveSpeed.display(value, false) + " tok/s", Modifier.padding(start = 24.dp),
-+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
++    Column {
++        Text(label)
++        Text(LiveSpeed.display(value, false) + " tok/s", Modifier.padding(start = 24.dp))
+     }
  }
-
+@@ -367,11 +339,12 @@
  @Composable
  private fun SpeedLine(label: String, value: Double?) {
 -    val width = with(androidx.compose.ui.platform.LocalDensity.current) { 54.sp.toDp() }
