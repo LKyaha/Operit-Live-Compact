@@ -73,6 +73,21 @@
 +                                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 +                                HorizontalDivider(Modifier.padding(vertical = 2.dp))
 +                                SpeedHistory(summaries[recoveryChat])
++                                HorizontalDivider(Modifier.padding(vertical = 2.dp))
++                                Text(stringResource(when {
++                                    nativeBusy -> R.string.lc_summary
++                                    busy -> R.string.lc_busy
++                                    recoveryChat in activeStreamingChatIds -> R.string.lc_stop
++                                    lcEnabled -> R.string.lc_local
++                                    nativeEnabled -> R.string.lc_native
++                                    else -> R.string.lc_disabled
++                                }), Modifier,
++                                    style = MaterialTheme.typography.labelSmall)
++                                if (lcReport != null) Text(
++                                    lcReport.status?.let { LiveCompactControl.render(context, it) }
++                                        ?: (stringResource(R.string.lc_busy) + " " + seconds.value + "s"),
++                                    Modifier,
++                                    style = MaterialTheme.typography.bodySmall)
 +                            }
 +                        }
                      )
@@ -80,21 +95,6 @@
 -                    SpeedHistory(summaries[recoveryChat])
 -                    if (manual && LiveCompactControl.prefs(context).getBoolean("enabled", true)) DropdownMenuItem(
 -                        text = { Text("恢复常规压缩") },
-+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-+                    Text(stringResource(when {
-+                        nativeBusy -> R.string.lc_summary
-+                        busy -> R.string.lc_busy
-+                        recoveryChat in activeStreamingChatIds -> R.string.lc_stop
-+                        lcEnabled -> R.string.lc_local
-+                        nativeEnabled -> R.string.lc_native
-+                        else -> R.string.lc_disabled
-+                    }), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-+                    if (lcReport != null) Text(
-+                        lcReport.status?.let { LiveCompactControl.render(context, it) }
-+                            ?: (stringResource(R.string.lc_busy) + " " + seconds.value + "s"),
-+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 +                    if (manual && lcEnabled) DropdownMenuItem(
 +                        text = { Text(stringResource(R.string.lc_restore)) },
                          enabled = canOptimize,
