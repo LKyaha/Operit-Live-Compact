@@ -95,11 +95,22 @@ async function run(){
     await invoke(auto); assert.equal(calls,2);
     const bad=[user("task"),result(xml("x".repeat(10000)+"\n[exit code: 1]")),...chain.slice(-2)];
     assert.equal(await invoke({preparedHistory:bad}),null);
+    const recent = {chatId:"pressure",preparedHistory:[user("now"),result(long)],
+        metadata:{lcWindow:4096,lcPressure:true,lcContinuation:true}};
+    assert.equal(await invoke({...recent,metadata:{lcWindow:4096,lcPressure:false}}),null);
+    assert.equal(await invoke({...recent,metadata:{lcWindow:205000,lcPressure:true}}),null);
+    const recentShrunk = await invoke(recent);
+    assert(recentShrunk.preparedHistory[1].content.includes("[LC#"));
+    assert.deepEqual(await invoke(recent,estimate),recentShrunk);
+    for (const unsafe of [fail,xml("<image>"+body),xml(body+"<meta>")]) {
+        assert.equal(await invoke({...recent,preparedHistory:[user("now"),result(unsafe)]}),null);
+    }
     Tools.Chat.call=async()=>{throw Error("offline")};
     assert((await invoke(base)).preparedHistory[1].content.includes("模型阶段摘要"));
     assert.deepEqual((await invoke({...ai,chatId:"offline"})).preparedHistory,local);
     Tools.Files.write=async()=>({success:false});
     assert.equal(await invoke({...base,chatId:"writeFailure"}),null);
+    assert((await invoke({...recent,chatId:"failArchive"})).lcStatus.includes("保留原文"));
     Tools.Files.read=async()=>({content:"{}"});
     assert.equal(await invoke(),null);
     const count=a=>a.reduce((s,t)=>s+t.content.length,0);

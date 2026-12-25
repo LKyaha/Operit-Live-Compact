@@ -1,0 +1,265 @@
+--- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
++++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
+@@ -28,7 +28,37 @@
+ 
+ private const val TAG = "ToolPkgPromptHookBridge"
+ 
++
++internal object LiveCompactControl {
++    const val ID = "local.operit.livecompact"
++    fun prefs(context: android.content.Context) =
++        context.getSharedPreferences("live_compact_controls", android.content.Context.MODE_PRIVATE)
++    data class Report(val start: Long, val status: String? = null)
++    val reports = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Report>>(emptyMap())
++    val latest = kotlinx.coroutines.flow.MutableStateFlow("本次启动后暂无记录")
++
++    @Synchronized fun start(chat: String): Report {
++        val run = Report(android.os.SystemClock.elapsedRealtime())
++        val updated = (reports.value - chat).toMutableMap()
++        if (updated.size >= 64) updated.keys.firstOrNull { updated[it]?.status != null }?.let { updated.remove(it) }
++        updated[chat] = run
++        reports.value = updated
++        return run
++    }
++
++    @Synchronized fun finish(chat: String, run: Report, outcome: String) {
++        if (reports.value[chat] !== run) return
++        val elapsed = android.os.SystemClock.elapsedRealtime() - run.start
++        val status = "$outcome · ${elapsed}ms"
++        reports.value = reports.value + (chat to run.copy(status = status))
++        latest.value = status
++    }
++}
++
+ internal object ToolPkgPromptHookBridge {
++    fun liveCompactRegistered() = promptFinalizeHooks.any {
++        it.containerPackageName == LiveCompactControl.ID && it.hookId == "lc_send"
++    }
+     private val installed = AtomicBoolean(false)
+     @Volatile
+     private var promptInputHooks: List<ToolPkgPromptHookRegistration> = emptyList()
+@@ -172,6 +202,10 @@
+         for (hook in hooks) {
+             val resolvedHookId = hook.hookId
+             val resolvedContainer = hook.containerPackageName
++            val lc = resolvedContainer == LiveCompactControl.ID &&
++                (resolvedHookId == "lc_send" || resolvedHookId == "lc_estimate")
++            val settings = if (lc) LiveCompactControl.prefs(manager.contextInternal) else null
++            if (settings != null && !settings.getBoolean("enabled", true)) continue
+             val resolvedFunction = hook.functionName
+             val timeoutMillis = budget.remainingMillis()
+             if (timeoutMillis == null) {
+@@ -185,6 +219,13 @@
+                 current.onHookTimeout?.invoke("$resolvedContainer:$resolvedHookId")
+                 break
+             }
++            val chat = current.chatId.orEmpty()
++            val track = lc && resolvedHookId == "lc_send" && chat.isNotBlank() &&
++                current.stage == "before_send_to_model" && current.functionType == "CHAT" &&
++                current.metadata["isSubTask"] != true
++            val run = if (track) LiveCompactControl.start(chat) else null
++            var outcome = "处理失败或取消"
++            try {
+             val result =
+                 manager.runToolPkgMainHook(
+                     containerPackageName = resolvedContainer,
+@@ -193,7 +234,10 @@
+                     eventName = current.stage,
+                     pluginId = resolvedHookId,
+                     inlineFunctionSource = hook.functionSource,
+-                    eventPayload = buildPromptEventPayload(current),
++                    eventPayload = buildPromptEventPayload(
++                        if (settings == null) current else current.copy(metadata = current.metadata +
++                            mapOf("lcPressure" to settings.getBoolean("pressure", false)))
++                    ),
+                     timeoutMillis = timeoutMillis
+                 )
+             if (
+@@ -205,6 +249,7 @@
+                     hookId = resolvedHookId
+                 )
+             ) {
++                outcome = "超时，未应用压缩"
+                 current.onHookTimeout?.invoke("$resolvedContainer:$resolvedHookId")
+                 break
+             }
+@@ -227,8 +272,20 @@
+                             null
+                         }
+                 }
+-            val mutation = parseMutation(decoded, current) ?: continue
+-            current = applyMutation(current, mutation)
++            val mutation = parseMutation(decoded, current)
++            if (run != null && result.isSuccess) {
++                val before = current.preparedHistory.sumOf { it.content.length }
++                val after = mutation?.preparedHistory?.sumOf { it.content.length } ?: before
++                outcome = when {
++                    after < before -> "已减少 ${before - after} 个文本字符"
++                    else -> (decoded as? JSONObject)?.optString("lcStatus")?.takeIf { it.isNotBlank() }
++                        ?: "本轮未缩短"
++                }
++            }
++            if (mutation != null) current = applyMutation(current, mutation)
++            } finally {
++                if (run != null) LiveCompactControl.finish(chat, run, outcome)
++            }
+         }
+ 
+         return PromptHookMutation(
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+@@ -869,7 +869,9 @@
+                 beforeFinalizeContext.copy(
+                     stage = "before_send_to_model",
+                     processedInput = finalProcessedInput,
+-                    preparedHistory = finalPreparedHistory
++                    preparedHistory = finalPreparedHistory,
++                    metadata = beforeFinalizeContext.metadata + ("lcWindow" to
++                        ((if (modelConfig.enableMaxContextMode) modelConfig.maxContextLength else modelConfig.contextLength) * 1024).toInt())
+                 ),
+                 dispatchHooks = PromptHookRegistry::dispatchPromptEstimateFinalizeHooks
+             )
+@@ -1087,7 +1089,8 @@
+                             beforeFinalizeContext.copy(
+                                 stage = "before_send_to_model",
+                                 processedInput = finalProcessedInput,
+-                                preparedHistory = finalPreparedHistory
++                                preparedHistory = finalPreparedHistory,
++                                metadata = beforeFinalizeContext.metadata + ("lcWindow" to maxTokens)
+                             )
+                         )
+                     finalProcessedInput = beforeSendContext.processedInput ?: finalProcessedInput
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
+@@ -1653,6 +1653,10 @@
+         checkCancellation(context, exception)
+ 
+         val errorText = resolveRetryErrorText(context, exception)
++        if (errorText.contains("context_length_exceeded", ignoreCase = true) ||
++            errorText.contains("exceeds the available context size", ignoreCase = true)) {
++            throw IOException("上下文超限，已停止重复请求。请先总结或缩短历史、减少附件后重试。\n$errorText", exception)
++        }
+ 
+         if (!enableRetry) {
+             throw IOException(errorText, exception)
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
+@@ -1,5 +1,6 @@
+ package com.ai.assistance.operit.ui.features.chat.components
+ 
++import com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.ActivityResultLauncher
+ import androidx.activity.result.contract.ActivityResultContracts
+@@ -169,6 +170,19 @@
+                 verticalAlignment = Alignment.CenterVertically,
+                 horizontalArrangement = Arrangement.spacedBy(8.dp)
+         ) {
++            val lcChat by actualViewModel.currentChatId.collectAsState()
++            val lcReports by LiveCompactControl.reports.collectAsState()
++            val lcReport = lcReports[lcChat.orEmpty()]
++            val busy = lcReport != null && lcReport.status == null
++            val seconds = remember(lcChat, lcReport) { mutableStateOf(0L) }
++            LaunchedEffect(lcChat, lcReport) {
++                if (lcReport != null && busy) {
++                    while (true) {
++                        seconds.value = (android.os.SystemClock.elapsedRealtime() - lcReport.start) / 1000
++                        kotlinx.coroutines.delay(500)
++                    }
++                }
++            }
+             // 统计信息
+             val maxWindowSize = (maxWindowSizeInK * 1024).toLong().coerceAtLeast(0L)
+             val totalTokenCount = inputTokenCount + outputTokenCount
+@@ -201,7 +215,11 @@
+                         .padding(3.dp),
+                     contentAlignment = Alignment.Center
+                 ) {
+-                    CircularProgressIndicator(
++                    if (busy) CircularProgressIndicator(
++                        modifier = Modifier.fillMaxSize(),
++                        color = MaterialTheme.colorScheme.primary,
++                        strokeWidth = 3.dp
++                    ) else CircularProgressIndicator(
+                         progress = animatedProgress,
+                         modifier = Modifier.fillMaxSize(),
+                         color = progressColor,
+@@ -209,7 +227,9 @@
+                         trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                     )
+                     Text(
+-                        text = "${contextUsagePercentage.toInt()}",
++                        text = if (busy) {
++                            if (seconds.value == 0L) "压缩" else "${seconds.value}s"
++                        } else "${contextUsagePercentage.toInt()}",
+                         style = MaterialTheme.typography.labelSmall,
+                         fontSize = 9.sp,
+                         fontWeight = FontWeight.Bold,
+@@ -225,6 +245,12 @@
+                                 Modifier.width(IntrinsicSize.Min)
+                                         .background(MaterialTheme.colorScheme.surface)
+                 ) {
++                    if (lcReport != null) DropdownMenuItem(
++                        text = {
++                            Text("Live Compact\n" + (lcReport.status ?: "正在检查和压缩 · ${seconds.value} 秒"))
++                        },
++                        onClick = { setShowDetailedStats(false) }
++                    )
+                     DropdownMenuItem(
+                         text = { Text(stringResource(R.string.context_window, currentWindowSize)) },
+                         onClick = {},
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt
+@@ -99,6 +99,43 @@
+ import kotlinx.coroutines.launch
+ 
+ @Composable
++private fun LiveCompactSettings(background: Color, summary: Boolean) {
++    val context = LocalContext.current
++    val prefs = remember(context) { com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.prefs(context) }
++    var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", true)) }
++    var pressure by remember { mutableStateOf(prefs.getBoolean("pressure", false)) }
++    val latest by com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.latest.collectAsState()
++    val registered = com.ai.assistance.operit.plugins.toolpkg.ToolPkgPromptHookBridge.liveCompactRegistered()
++    Column(Modifier.fillMaxWidth().background(background, RoundedCornerShape(16.dp)).padding(16.dp),
++        verticalArrangement = Arrangement.spacedBy(8.dp)) {
++        Row(verticalAlignment = Alignment.CenterVertically) {
++            Text("Live Compact · 0.4.0", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
++            Switch(checked = enabled, onCheckedChange = {
++                prefs.edit().putBoolean("enabled", it).apply()
++                enabled = it
++            })
++        }
++        Text(when {
++            !enabled -> "已暂停自动压缩，仍可回查旧归档"
++            !registered -> "发送钩子未注册，请检查包管理中的 Live Compact"
++            else -> "发送钩子已注册 · 对所有模型和角色生效"
++        }, style = MaterialTheme.typography.bodyMedium)
++        Text("缩短旧工具输出，折叠已结束的阶段。原文在本机明文归档。不会压缩图片或保证请求不超限。", style = MaterialTheme.typography.bodySmall)
++        Row(verticalAlignment = Alignment.CenterVertically) {
++            Text("高占用时也压缩近期大段工具结果", Modifier.weight(1f))
++            Switch(checked = pressure, enabled = enabled, onCheckedChange = {
++                prefs.edit().putBoolean("pressure", it).apply()
++                pressure = it
++            })
++        }
++        Text("估算文本达到窗口的 70% 时，允许摘录近期成功的长文本结果。细节需回查。", style = MaterialTheme.typography.bodySmall)
++        Text("最近一次发送检查（全部会话）\n$latest", style = MaterialTheme.typography.bodySmall)
++        if (!summary) Text("当前模型已关闭自带总结。长对话建议开启，预留附件和输出空间。",
++            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
++    }
++}
++
++@Composable
+ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
+     val context = LocalContext.current
+     val apiPreferences = remember { ApiPreferences.getInstance(context) }
+@@ -304,6 +341,8 @@
+                 )
+                 Spacer(modifier = Modifier.size(12.dp))
+ 
++                LiveCompactSettings(componentBackgroundColor, enableSummary)
++                Spacer(modifier = Modifier.size(12.dp))
+                 // 自定义总结规则自动保存
+                 ContextSummaryCustomRulesAutoSaveEffect(
+                     currentConfig = currentConfig,

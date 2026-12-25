@@ -177,6 +177,7 @@ jobs:
         run: |
           sh _lc/build.sh
           git apply _lc/patches/operit-v1.12.2-continuation.patch
+          git apply _lc/patches/operit-v1.12.2-controls.patch
           python3 _lc/scripts/clone.py
       - name: Assemble Clone
         run: |

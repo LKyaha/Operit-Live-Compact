@@ -90,6 +90,8 @@ async function processHistory(event,estimate) {
         const out = h.slice();
         let changed = false, total=policy.total, cuts=0;
         // Keep the two most recent tool result slots in every protected user turn.
+        const pressure = p.metadata?.lcPressure === true && Number.isSafeInteger(p.metadata.lcWindow) &&
+            p.metadata.lcWindow >= 4096 && total >= 0.70 * state.window;
         const eligible = new Set();
         let pending = [];
         for (let j=0; j<h.length; j++) {
@@ -102,7 +104,7 @@ async function processHistory(event,estimate) {
             }
         }
         for (const j of tools) {
-            if (!eligible.has(j)) continue;
+            if (!eligible.has(j) && !(pressure && total >= 0.70 * state.window && h[j].content.length >= 8192)) continue;
             out[j] = await compactTool(chat,h[j],policy);
             if (out[j] !== h[j]) {
                 total -= tokens(h[j].content)-tokens(out[j].content);
@@ -158,7 +160,10 @@ async function processHistory(event,estimate) {
             }
         }
         return {...status,preparedHistory:result};
-    } catch (_) { return null; }
+    } catch (_) {
+        return event?.eventPayload?.metadata?.lcPressure !== undefined ?
+            {lcStatus:"处理异常，已保留原文"} : null;
+    }
 }
 exports.registerToolPkg = registerToolPkg;
 exports.compactPrompt = compactPrompt;
