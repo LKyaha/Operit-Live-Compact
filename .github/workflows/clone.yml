@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/clone.yml'
       - 'scripts/clone.py'
+      - 'scripts/stable.py'
       - 'patches/**'
       - '*.js'
       - 'vendor/**'
@@ -179,25 +180,30 @@ jobs:
           git apply _lc/patches/operit-v1.12.2-continuation.patch
           git apply _lc/patches/operit-v1.12.2-controls.patch
           python3 _lc/scripts/clone.py
+          python3 _lc/scripts/stable.py "$GITHUB_RUN_NUMBER"
       - name: Assemble Clone
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleClone --stacktrace --no-daemon --max-workers=3
-      - name: Verify signed APK
+      - name: Verify unsigned build and version
         run: |
+          set -euo pipefail
           apk=app/build/outputs/apk/clone/app-clone.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
-          grep -F "package: name='com.ai.assistance.operit.clone'" "$RUNNER_TEMP/badging"
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          "$sdk/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='com.ai.assistance.operit.livecompact' versionCode='$((100000 + GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/badging"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+          if "$sdk/apksigner" verify "$apk" 2>/dev/null; then exit 1; fi
           unzip -p "$apk" assets/packages/live_compact.toolpkg | cmp - app/src/main/assets/packages/live_compact.toolpkg
-          cp "$apk" Operit-Live-Compact-Clone.apk
-          sha256sum Operit-Live-Compact-Clone.apk > SHA256SUMS
-      - name: Upload verified APK
+          python3 -B _lc/scripts/verify-apk.py "$apk"
+          cp "$apk" Operit-LC.unsigned
+          sha256sum Operit-LC.unsigned > SHA256SUMS
+      - name: Upload for offline signing
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: Operit-Live-Compact-Clone
+          name: Operit-LC-unsigned
           path: |
-            Operit-Live-Compact-Clone.apk
+            Operit-LC.unsigned
             SHA256SUMS
           compression-level: 0
           if-no-files-found: error

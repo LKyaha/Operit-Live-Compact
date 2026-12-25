@@ -8,3 +8,8 @@ Operit-Live-Compact-0.1.0.toolpkg
 *.keystore
 *.jks
 __pycache__/
+
+*.p12
+*.pass
+*.unsigned
+*.idsig
