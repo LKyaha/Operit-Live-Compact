@@ -1,0 +1,50 @@
+name: Stage signed APK in an existing draft
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful Clone run ID
+        type: string
+        required: true
+      draft_id:
+        description: Numeric release draft ID targeting the same commit
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    if: github.repository == 'LKyaha/Operit-Live-Compact' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify origin, certificate and version before staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+          DRAFT: ${{ inputs.draft_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ && "$DRAFT" =~ ^[0-9]+$ ]]
+          base="repos/$GITHUB_REPOSITORY"
+          gh api "$base/actions/runs/$RUN" > run.json
+          jq -e '.path == ".github/workflows/clone.yml" and .conclusion == "success" and .head_branch == "main" and .head_repository.full_name == env.GITHUB_REPOSITORY' run.json
+          sha=$(jq -r .head_sha run.json)
+          code=$((100000 + $(jq -r .run_number run.json)))
+          gh api "$base/actions/runs/$RUN/artifacts" > list.json
+          id=$(jq -er '.artifacts[]|select(.name=="Operit-LC-signed" and .expired==false)|.id' list.json)
+          hash=$(jq -er '.artifacts[]|select(.name=="Operit-LC-signed")|.digest|split(":")[1]' list.json)
+          gh api "$base/actions/artifacts/$id/zip" > artifact.zip
+          echo "$hash  artifact.zip" | sha256sum -c -
+          unzip -p artifact.zip Operit-LC.apk > Operit-LC.apk
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          "$sdk/apksigner" verify --print-certs Operit-LC.apk > cert
+          grep -Fx 'Signer #1 certificate SHA-256 digest: f329549b02f01004b457ebb995f39e26456c6aa21bf726b8257254b0af936750' cert
+          "$sdk/aapt" dump badging Operit-LC.apk > info
+          grep -F "package: name='com.ai.assistance.operit.livecompact' versionCode='$code' versionName='1.12.2+$code'" info
+          name="Operit-LC-1.12.2-$code.apk"
+          gh api "$base/releases/$DRAFT" | jq -e --arg sha "$sha" '.draft and .prerelease and .target_commitish == $sha'
+          sha256sum Operit-LC.apk
+          gh api --method POST "https://uploads.github.com/$base/releases/$DRAFT/assets?name=$name" -H 'Content-Type: application/vnd.android.package-archive' --input Operit-LC.apk --jq '[.id,.name,.digest]'
