@@ -24,6 +24,10 @@ def configure(run):
             signingConfig = null'''),
         ('"app_name", "Operit Clone"', '"app_name", "Operit LC"')
     ])
+    # v1.12.2 ships this string only in localized resources. Keep lintVital enabled.
+    edit(Path("app/src/main/res/values/strings.xml"), [
+        ("</resources>", '    <string name="follow_chat_model_for_all_functions">所有功能跟随当前聊天模型</string>\n</resources>')
+    ])
     print(PACKAGE, code)
 
 

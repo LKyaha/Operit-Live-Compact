@@ -37,7 +37,7 @@ Live Compact 以 ToolPkg 主包挂接发送流程。所有跟随全局设置的�
 
 Android 版本号为 100000 加 clone.yml 的运行序号。更新应发起新运行，重跑同一次运行不会增加版本号。请保留工作流名称和版本序列。签名任务在独立 runner 中运行，只允许主仓库 main 分支使用 android-signing 环境。密钥缺失、证书不符、包名或版本号不符时，不发布安装包。私钥不随源码分发。自行构建请使用自己的密钥和独立的应用 ID。
 
-正式签名证书 SHA-256 为 `f329549b02f01004b457ebb995f39e26456c6aa21bf726b8257254b0af936750`。可用 Android SDK 的 `apksigner verify --print-certs Operit-LC.apk` 核对。每个 APK 本身的文件哈希会随版本变化。
+正式签名证书 SHA-256 为 `f329549b02f01004b457ebb995f39e26456c6aa21bf726b8257254b0af936750`。可用 Android SDK 的 `apksigner verify --print-certs Operit-LC.apk` 核对。每个 APK 本身的文件哈希会随版本变化。使用 `python3 scripts/check-update.py 旧版.apk 新版.apk` 检查两个固定签名版的证书、包名、对齐和版本号递增。
 
 ## 保留原版应用单独使用插件
 

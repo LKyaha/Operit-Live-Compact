@@ -14,7 +14,7 @@ on:
       - 'manifest.json'
       - 'build.sh'
 concurrency:
-  group: operit-lc-release
+  group: operit-lc-release-${{ github.event_name }}
   cancel-in-progress: true
 permissions:
   contents: read
