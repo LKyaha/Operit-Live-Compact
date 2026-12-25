@@ -16,8 +16,8 @@ const original=name=>import(pathToFileURL(path.resolve(source,name)).href);
 const a=await original("penro-policy.js"), b=require("../vendor/penro-policy.js");
 const pa=await original("plan.js"), pb=require("../vendor/plan.js");
 let steps=0;
-for(const window of [8192,16384,131072]) for(const rates of [[1,1,1],[10,1,50]]){
-    const cfg={rates,usableWindow:window,preset:"latest"};
+for(const preset of ["latest","paper-v1","experimental"]) for(const window of [8192,16384,131072]) for(const rates of [[1,1,1],[10,1,50]]){
+    const cfg={rates,usableWindow:window,preset};
     const left=new a.PolicyController(cfg), right=new b.PolicyController(cfg);
     const nodes=[];
     for(let i=0;i<50;i++){

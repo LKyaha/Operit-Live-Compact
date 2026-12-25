@@ -31,6 +31,30 @@ async function load(chat, id) {
     return row;
 }
 
+// This bounded index has no message text. A hit still requires exact archive verification.
+async function foldedKeys(chat) {
+    try {
+        const path = folder(chat)+"/folded-v1.json";
+        if (!(await Tools.Files.exists(path)).exists) return new Set();
+        const keys = JSON.parse((await Tools.Files.read(path)).content);
+        return new Set(keys.filter(k=>/^[a-f0-9]{16}:[a-f0-9]{16}:[0-9]+$/.test(k)).slice(-512));
+    } catch (_) { return new Set(); }
+}
+async function rememberFolds(chat,keys) {
+    try {
+        await Tools.Files.write(folder(chat)+"/folded-v1.json",JSON.stringify([...keys].slice(-512)),false);
+    } catch (_) { /* An index miss must not undo verified compression. */ }
+}
+async function matches(chat, id, kind, text) {
+    try {
+        const row = await load(chat,id);
+        return row.kind === kind && row.text === text;
+    } catch (_) { return false; }
+}
+exports.foldedKeys = foldedKeys;
+exports.rememberFolds = rememberFolds;
+exports.matches = matches;
+
 async function save(chat, kind, text) {
     const id = label(kind + "\n" + text);
     const path = file(chat,id);

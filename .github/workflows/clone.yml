@@ -179,6 +179,15 @@ jobs:
           sh _lc/build.sh
           git apply _lc/patches/operit-v1.12.2-continuation.patch
           git apply _lc/patches/operit-v1.12.2-controls.patch
+          git apply _lc/patches/operit-v1.12.2-manual.patch
+          git apply _lc/patches/operit-v1.12.2-grep.patch
+          git apply _lc/patches/operit-v1.12.2-speed.patch
+          git -C terminal apply "$GITHUB_WORKSPACE/_lc/patches/terminal-e464668-setup.patch"
+          git apply _lc/patches/operit-v1.12.2-runner.patch
+          cp app/src/main/assets/packages/code_runner.js examples/code_runner.js
+          node --check app/src/main/assets/packages/code_runner.js
+          sha256sum app/src/main/assets/packages/code_runner.js > "$RUNNER_TEMP/runner.sha256"
+          cp _lc/patches/LiveSpeed.kt app/src/main/java/com/ai/assistance/operit/api/chat/LiveSpeed.kt
           python3 _lc/scripts/clone.py
           python3 _lc/scripts/stable.py "$GITHUB_RUN_NUMBER"
       - name: Assemble Clone
@@ -195,6 +204,8 @@ jobs:
           if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
           if "$sdk/apksigner" verify "$apk" 2>/dev/null; then exit 1; fi
           unzip -p "$apk" assets/packages/live_compact.toolpkg | cmp - app/src/main/assets/packages/live_compact.toolpkg
+          sha256sum -c "$RUNNER_TEMP/runner.sha256"
+          unzip -p "$apk" assets/packages/code_runner.js | cmp - app/src/main/assets/packages/code_runner.js
           python3 -B _lc/scripts/verify-apk.py "$apk"
           cp "$apk" Operit-LC.unsigned
           sha256sum Operit-LC.unsigned > SHA256SUMS

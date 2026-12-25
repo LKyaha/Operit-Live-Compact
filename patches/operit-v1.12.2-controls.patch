@@ -1,12 +1,15 @@
 --- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
 +++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
-@@ -28,7 +28,60 @@
+@@ -28,7 +28,63 @@
  
  private const val TAG = "ToolPkgPromptHookBridge"
  
 +
 +internal object LiveCompactControl {
 +    const val ID = "local.operit.livecompact"
++    val presets = listOf("latest", "paper-v1", "experimental")
++    fun preset(p: android.content.SharedPreferences) =
++        p.getString("preset", null)?.takeIf { it in presets } ?: presets.first()
 +    fun prefs(context: android.content.Context) =
 +        context.getSharedPreferences("live_compact_controls", android.content.Context.MODE_PRIVATE)
 +    private val hot = android.util.LruCache<String, Int>(64)
@@ -61,7 +64,7 @@
      private val installed = AtomicBoolean(false)
      @Volatile
      private var promptInputHooks: List<ToolPkgPromptHookRegistration> = emptyList()
-@@ -172,6 +225,10 @@
+@@ -193,6 +249,10 @@
          for (hook in hooks) {
              val resolvedHookId = hook.hookId
              val resolvedContainer = hook.containerPackageName
@@ -72,7 +75,7 @@
              val resolvedFunction = hook.functionName
              val timeoutMillis = budget.remainingMillis()
              if (timeoutMillis == null) {
-@@ -185,6 +242,14 @@
+@@ -206,6 +266,14 @@
                  current.onHookTimeout?.invoke("$resolvedContainer:$resolvedHookId")
                  break
              }
@@ -87,7 +90,7 @@
              val result =
                  manager.runToolPkgMainHook(
                      containerPackageName = resolvedContainer,
-@@ -193,7 +258,13 @@
+@@ -214,7 +282,14 @@
                      eventName = current.stage,
                      pluginId = resolvedHookId,
                      inlineFunctionSource = hook.functionSource,
@@ -95,6 +98,7 @@
 +                    eventPayload = buildPromptEventPayload(
 +                        if (settings == null) current else current.copy(metadata = current.metadata +
 +                            mapOf("lcPressure" to settings.getBoolean("pressure", false),
++                                "lcPreset" to LiveCompactControl.preset(settings),
 +                                "lcGuard" to settings.getBoolean("guard", true),
 +                                "lcHot" to LiveCompactControl.near(chat,
 +                                    (current.metadata["lcWindow"] as? Number)?.toInt() ?: 0)))
@@ -102,7 +106,7 @@
                      timeoutMillis = timeoutMillis
                  )
              if (
-@@ -205,6 +276,7 @@
+@@ -226,6 +301,7 @@
                      hookId = resolvedHookId
                  )
              ) {
@@ -110,7 +114,7 @@
                  current.onHookTimeout?.invoke("$resolvedContainer:$resolvedHookId")
                  break
              }
-@@ -227,8 +299,20 @@
+@@ -248,8 +324,20 @@
                              null
                          }
                  }
@@ -143,7 +147,7 @@
          val streamBuffer: StringBuilder = StringBuilder(),
          val roundManager: ConversationRoundManager = ConversationRoundManager(),
          val isConversationActive: AtomicBoolean = AtomicBoolean(true),
-@@ -869,7 +870,9 @@
+@@ -870,7 +871,9 @@
                  beforeFinalizeContext.copy(
                      stage = "before_send_to_model",
                      processedInput = finalProcessedInput,
@@ -154,7 +158,7 @@
                  ),
                  dispatchHooks = PromptHookRegistry::dispatchPromptEstimateFinalizeHooks
              )
-@@ -1087,7 +1090,8 @@
+@@ -1089,7 +1092,8 @@
                              beforeFinalizeContext.copy(
                                  stage = "before_send_to_model",
                                  processedInput = finalProcessedInput,
@@ -164,7 +168,7 @@
                              )
                          )
                      finalProcessedInput = beforeSendContext.processedInput ?: finalProcessedInput
-@@ -1108,13 +1112,16 @@
+@@ -1110,13 +1114,16 @@
                          }
                      execContext.conversationHistory.clear()
                      execContext.conversationHistory.addAll(requestHistory)
@@ -182,7 +186,7 @@
                      // 使用新的Stream API
                      AppLogger.d(TAG, "sendMessage请求前准备耗时: ${tAfterGetTools - startTime}ms, 流式输出: $stream")
                      val requestStartTime = messageTimingNow()
-@@ -1228,6 +1235,7 @@
+@@ -1230,6 +1237,7 @@
                      val inputTokens = serviceForFunction.inputTokenCount
                      val cachedInputTokens = serviceForFunction.cachedInputTokenCount
                      val outputTokens = serviceForFunction.outputTokenCount
@@ -190,7 +194,7 @@
                      accumulatedInputTokenCount += inputTokens
                      accumulatedOutputTokenCount += outputTokens
                      accumulatedCachedInputTokenCount =
-@@ -1982,6 +1990,21 @@
+@@ -1984,6 +1992,21 @@
                  return
              }
  
@@ -212,7 +216,7 @@
              finalizeAssistantResponse(
                  context = context,
                  content = context.roundManager.getDisplayContent(),
-@@ -2331,6 +2354,9 @@
+@@ -2346,6 +2369,9 @@
          // 使用新的Stream API处理工具执行结果
          withContext(Dispatchers.IO) {
              try {
@@ -222,7 +226,7 @@
                  // 发送消息并获取响应流
                  val aiStartTime = messageTimingNow()
                  val responseStream =
-@@ -2435,6 +2461,7 @@
+@@ -2450,6 +2476,7 @@
                  val inputTokens = serviceForFunction.inputTokenCount
                  val cachedInputTokens = serviceForFunction.cachedInputTokenCount
                  val outputTokens = serviceForFunction.outputTokenCount
@@ -311,7 +315,16 @@
                          onClick = {},
 --- a/app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt
 +++ b/app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt
-@@ -99,6 +99,52 @@
+@@ -3,5 +3,8 @@
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
++import androidx.compose.foundation.selection.selectable
++import androidx.compose.foundation.selection.selectableGroup
++import com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.BoxScope
+@@ -99,6 +102,76 @@
  import kotlinx.coroutines.launch
  
  @Composable
@@ -320,13 +333,14 @@
 +    val prefs = remember(context) { com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.prefs(context) }
 +    var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", true)) }
 +    var guard by remember { mutableStateOf(prefs.getBoolean("guard", true)) }
++    var preset by remember { mutableStateOf(LiveCompactControl.preset(prefs)) }
 +    var pressure by remember { mutableStateOf(prefs.getBoolean("pressure", false)) }
 +    val latest by com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.latest.collectAsState()
 +    val registered = com.ai.assistance.operit.plugins.toolpkg.ToolPkgPromptHookBridge.liveCompactRegistered()
 +    Column(Modifier.fillMaxWidth().background(background, RoundedCornerShape(16.dp)).padding(16.dp),
 +        verticalArrangement = Arrangement.spacedBy(8.dp)) {
 +        Row(verticalAlignment = Alignment.CenterVertically) {
-+            Text("Live Compact · 0.4.1", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
++            Text("Live Compact · 0.4.2", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
 +            Switch(checked = enabled, onCheckedChange = {
 +                prefs.edit().putBoolean("enabled", it).apply()
 +                enabled = it
@@ -338,6 +352,28 @@
 +            else -> "发送钩子已注册 · 对所有模型和角色生效"
 +        }, style = MaterialTheme.typography.bodyMedium)
 +        Text("缩短旧工具输出，折叠已结束的阶段。原文在本机明文归档。不会压缩图片或保证请求不超限。", style = MaterialTheme.typography.bodySmall)
++        Text("压缩策略 · 全局单选", style = MaterialTheme.typography.titleSmall)
++        Column(Modifier.selectableGroup()) {
++            LiveCompactControl.presets.forEach { id ->
++                Row(Modifier.fillMaxWidth().selectable(
++                    selected = preset == id, enabled = enabled,
++                    role = androidx.compose.ui.semantics.Role.RadioButton,
++                    onClick = {
++                        prefs.edit().putString("preset", id).apply()
++                        preset = id
++                    }
++                ).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
++                    androidx.compose.material3.RadioButton(selected = preset == id, enabled = enabled, onClick = null)
++                    Spacer(Modifier.width(10.dp))
++                    Text(when (id) {
++                        "paper-v1" -> "paper-v1 · 论文版折叠估算"
++                        "experimental" -> "experimental · 实验性自适应估算"
++                        else -> "latest · 默认策略"
++                    })
++                }
++            }
++        }
++        Text("下次检查上下文时生效，已折叠的历史不会自动展开。", style = MaterialTheme.typography.bodySmall)
 +        Row(verticalAlignment = Alignment.CenterVertically) {
 +            Text("回合预压缩和发送保护", Modifier.weight(1f))
 +            Switch(checked = guard, enabled = enabled, onCheckedChange = {
@@ -355,8 +391,9 @@
 +        }
 +        Text("估算文本达到窗口的 70% 时，允许摘录近期成功的长文本结果。细节需回查。", style = MaterialTheme.typography.bodySmall)
 +        Text("最近一次发送检查（全部会话）\n$latest", style = MaterialTheme.typography.bodySmall)
-+        if (!summary) Text("当前模型已关闭自带总结。长对话建议开启，预留附件和输出空间。",
-+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
++        Text(if (summary) "当前模型的自带总结已开启，可能与 Live Compact 重复处理历史。仅使用 Live Compact 时可关闭自带总结。"
++            else "当前模型的自带总结已关闭。Live Compact 可独立运行。",
++            style = MaterialTheme.typography.bodySmall)
 +    }
 +}
 +
@@ -364,7 +401,7 @@
  fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
      val context = LocalContext.current
      val apiPreferences = remember { ApiPreferences.getInstance(context) }
-@@ -304,6 +350,8 @@
+@@ -304,6 +377,8 @@
                  )
                  Spacer(modifier = Modifier.size(12.dp))
  

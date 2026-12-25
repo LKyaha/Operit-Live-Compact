@@ -1,0 +1,297 @@
+--- a/app/src/main/assets/packages/code_runner.js
++++ b/app/src/main/assets/packages/code_runner.js
+@@ -5,7 +5,7 @@
+     zh: "代码运行器"
+     en: "Code Runner"
+   }
+-  description: { zh: "提供多语言代码执行能力，支持JavaScript、Python、Ruby、Go、Rust、C和C++脚本的运行。可直接执行代码字符串或运行外部文件，适用于快速测试、自动化脚本和教学演示。", en: "Multi-language code execution. Supports running JavaScript, Python, Ruby, Go, Rust, C and C++ scripts. You can execute code strings directly or run external files, useful for quick tests, automation, and demos." }
++  description: { zh: "Python 使用 ~/.code_runner/py 虚拟环境，请通过 install_python_packages 安装依赖；系统 pip 和 venv 相互独立。Node 使用 ~/.code_runner/node，请用 install_node_packages。提供多语言代码执行能力，支持JavaScript、Python、Ruby、Go、Rust、C和C++脚本的运行。可直接执行代码字符串或运行外部文件，适用于快速测试、自动化脚本和教学演示。", en: "Multi-language code execution. Supports running JavaScript, Python, Ruby, Go, Rust, C and C++ scripts. You can execute code strings directly or run external files, useful for quick tests, automation, and demos." }
+   enabledByDefault: true
+   
+   category: "Development"
+@@ -74,7 +74,7 @@
+     },
+     {
+       name: install_node_packages
+-      description: { zh: "在持久 Node 工作目录($HOME/.code_runner/node)中安装 pnpm 包", en: "Install packages with pnpm in the persistent Node workspace ($HOME/.code_runner/node)." }
++      description: { zh: "在持久 Node 工作目录($HOME/.code_runner/node)中安装 Node 包（pnpm 或 npm）", en: "Install packages with pnpm in the persistent Node workspace ($HOME/.code_runner/node)." }
+       parameters: [
+         {
+           name: packages
+@@ -339,7 +339,7 @@
+   ]
+ }*/
+ const codeRunner = (function () {
+-    const CARGO_MIRROR_ENV = 'export CARGO_REGISTRIES_CRATES_IO_REPLACE_WITH="ustc" && export CARGO_REGISTRIES_USTC_INDEX="https://mirrors.ustc.edu.cn/crates.io-index"';
++
+     const CODE_RUNNER_HIDDEN_EXECUTOR_KEY = "code_runner_hidden_executor";
+     const NODE_WORKSPACE_DIR = "$HOME/.code_runner/node";
+     // Use a persistent hidden executor so commands share one login context without shell wrapping.
+@@ -350,20 +350,26 @@
+         if (timeoutMs !== undefined) {
+             options.timeoutMs = timeoutMs;
+         }
+-        return await Tools.System.terminal.hiddenExec(command, options);
++        // Hidden sessions can outlive installation. Refresh executable search paths.
++        const paths = 'for _operit_d in "${CARGO_HOME:-$HOME/.cargo}/bin" "$HOME/.local/bin" "${PNPM_HOME:-$HOME/.local/share/pnpm}"; do case ":$PATH:" in *":$_operit_d:"*) ;; *) PATH="$PATH:$_operit_d" ;; esac; done; unset _operit_d; export PATH';
++        return await Tools.System.terminal.hiddenExec(paths + "\n" + command, options);
+     }
+     // Ensure a persistent Python venv under ~/.code_runner/py and return python/pip paths
+     async function ensurePersistentVenv() {
+         const venvDir = "~/.code_runner/py";
+         const pythonBin = `${venvDir}/bin/python`;
+         const pipBin = `${venvDir}/bin/pip`;
+-        const exists = await executeTerminalCommand(`[ -x ${pythonBin} ] && echo OK || echo NO`);
+-        if (exists.output.includes("OK")) {
+-            return { pythonBin, pipBin };
+-        }
+-        const setup = await executeTerminalCommand(`python3 -m venv ${venvDir}`);
+-        if (setup.exitCode !== 0 || hasError(setup.output)) {
+-            throw new Error(`创建持久 venv 失败：\n${setup.output}`);
++        const probe = `${pythonBin} -c 'import sys; sys.exit(sys.prefix == sys.base_prefix)' && ${pythonBin} -m pip --version`;
++        const ready = await executeTerminalCommand(`[ -x ${pythonBin} ] && ${probe}`);
++        if (ready.exitCode === 0) return { pythonBin, pipBin };
++        // Existing half-created environments frequently have bin/python but no pip.
++        // Never install into system Python, delete the venv or change global pip config.
++        const repair = await executeTerminalCommand(
++            `if [ -x ${pythonBin} ] && ${pythonBin} -c 'import sys; sys.exit(sys.prefix == sys.base_prefix)'; then ` +
++            `${pythonBin} -m ensurepip --upgrade; else python3 -m venv ${venvDir}; fi`, 120000);
++        const verified = await executeTerminalCommand(probe);
++        if (verified.exitCode !== 0) {
++            throw new Error(`Python 虚拟环境 ${venvDir} 未就绪。请在终端环境配置安装 python3-venv 和 python3-pip 后重试。系统 pip 与此环境独立。\n${repair.output}\n${verified.output}`);
+         }
+         return { pythonBin, pipBin };
+     }
+@@ -379,11 +385,11 @@
+         const upgradeFlag = params.upgrade ? "-U" : "";
+         const { pythonBin } = await ensurePersistentVenv();
+         // Fallback: use python -m pip to avoid missing pip executable shims
+-        const r2 = await executeTerminalCommand(`${pythonBin} -m pip install ${upgradeFlag} ${pkgs.join(" ")}`.trim());
+-        if (r2.exitCode !== 0 || hasError(r2.output)) {
+-            throw new Error(`安装依赖失败：\n${r2.output}`);
+-        }
+-        return `Installed with pip:\n${r2.output}`.trim();
++        if (pkgs.some(p => p.startsWith("-") || /[\r\n]/.test(p))) throw new Error("请提供包名或版本约束，不要传入 pip 选项");
++        const args = pkgs.map(p => `'${escapeForShell(p)}'`).join(" ");
++        const r2 = await executeTerminalCommand(`${pythonBin} -m pip install ${upgradeFlag} ${args}`, 300000);
++        if (r2.exitCode !== 0) throw new Error(`安装到 ~/.code_runner/py 失败：\n${r2.output}`);
++        return `已安装到 ~/.code_runner/py（与系统 Python 独立）\n${r2.output}`.trim();
+     }
+     async function ensureNodeAvailable() {
+         const nodeCheckResult = await executeTerminalCommand("node --version");
+@@ -420,13 +426,18 @@
+         if (!pkgs.length)
+             throw new Error("请提供要安装的包列表（用 | 分隔）packages");
+         const { workspaceDir } = await ensurePersistentNodeWorkspace();
+-        const saveFlag = params.save_dev ? "-D" : "--save";
++        if (pkgs.some(p => p.startsWith("-") || /[\r\n]/.test(p))) throw new Error("请提供 Node 包名，不要传入安装选项");
+         const packageArgs = pkgs.map(p => `'${escapeForShell(p)}'`).join(" ");
+-        const result = await executeTerminalCommand(`cd ${workspaceDir} && pnpm add ${saveFlag} ${packageArgs}`);
+-        if (result.exitCode !== 0 || hasError(result.output)) {
+-            throw new Error(`安装 pnpm 依赖失败:\n${result.output}`);
+-        }
+-        return `Installed with pnpm in ${workspaceDir}:\n${result.output}`.trim();
++        const check = await executeTerminalCommand(`cd ${workspaceDir} && test ! -f package-lock.json && pnpm --version`);
++        const pnpm = check.exitCode === 0;
++        if (!pnpm) {
++            const npm = await executeTerminalCommand(`cd ${workspaceDir} && test ! -f pnpm-lock.yaml && npm --version`);
++            if (npm.exitCode !== 0) throw new Error("请检查 npm 和 pnpm。已有 pnpm-lock.yaml 的项目需要 pnpm，不能混用锁文件。");
++        }
++        const cmd = pnpm ? "pnpm add" : "npm install";
++        const result = await executeTerminalCommand(`cd ${workspaceDir} && ${cmd} ${params.save_dev ? "-D" : ""} ${packageArgs}`, 300000);
++        if (result.exitCode !== 0) throw new Error(`${cmd} 安装失败:\n${result.output}`);
++        return `${cmd} 已安装到 ${workspaceDir}:\n${result.output}`.trim();
+     }
+     // Helper function to safely escape strings for shell commands
+     function escapeForShell(str) {
+@@ -682,24 +693,9 @@
+     }
+     // 检查并配置Rust环境
+     async function ensureRustConfigured() {
+-        // 在有效目录中运行，避免 "Could not locate working directory" 错误
+-        let rustCheckResult = await executeTerminalCommand("cd /tmp && rustc --version");
+-        if (rustCheckResult.exitCode === 0 && !hasError(rustCheckResult.output)) {
+-            return { success: true, message: "Rust环境已配置" };
+-        }
+-        // 如果未配置默认工具链，则尝试设置
+-        if (rustCheckResult.output.includes("no default is configured")) {
+-            const setupResult = await executeTerminalCommand('export RUSTUP_DIST_SERVER="https://mirrors.ustc.edu.cn/rust-static" && export RUSTUP_UPDATE_ROOT="https://mirrors.ustc.edu.cn/rust-static/rustup" && rustup default stable');
+-            if (setupResult.exitCode !== 0 || hasError(setupResult.output)) {
+-                return { success: false, message: `运行 'rustup default stable' 失败: ${setupResult.output}` };
+-            }
+-            // 再次检查
+-            rustCheckResult = await executeTerminalCommand("cd /tmp && rustc --version");
+-            if (rustCheckResult.exitCode === 0 && !hasError(rustCheckResult.output)) {
+-                return { success: true, message: "Rust环境已自动配置" };
+-            }
+-        }
+-        return { success: false, message: `Rust环境检查失败: ${rustCheckResult.output}` };
++        const check = await executeTerminalCommand("cd /tmp && rustc --version && cargo --version && command -v cc");
++        if (check.exitCode === 0) return { success: true, message: "Rust 环境已配置" };
++        return { success: false, message: `请在终端配置 Rust，检查 rustc、cargo、build-essential 和 rustup 默认工具链。\n${check.output}` };
+     }
+     // 测试Rust执行功能
+     async function testRust() {
+@@ -727,7 +723,7 @@
+             await executeTerminalCommand(`cat <<'EOF' > ${tempRustDir}/Cargo.toml\n${cargoToml}\nEOF`);
+             await executeTerminalCommand(`cat <<'EOF' > ${tempRustFile}\n${script}\nEOF`);
+             // 在有效目录中运行 cargo
+-            const compileResult = await executeTerminalCommand(`cd ${tempRustDir} && ${CARGO_MIRROR_ENV} && cargo build --release`);
++            const compileResult = await executeTerminalCommand(`cd ${tempRustDir} && cargo build --release`);
+             if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
+                 await executeTerminalCommand(`rm -rf ${tempRustDir}`);
+                 return { success: false, message: `Rust 编译失败: ${compileResult.output}` };
+@@ -842,7 +838,7 @@
+         try {
+             await executeTerminalCommand(`cat <<'EOF' > ${tempFilePath}\n${script}\nEOF`);
+             const result = await executeTerminalCommand(`cd ${workspaceDir} && NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} ${tempFileName}`.trim());
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -866,7 +862,7 @@
+         }
+         const nodeFlags = params.node_flags || "";
+         const result = await executeTerminalCommand(`cd ${workspaceDir} && NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} '${escapedPath}'`.trim());
+-        if (result.exitCode === 0 && !hasError(result.output)) {
++        if (result.exitCode === 0) {
+             return result.output.trim();
+         }
+         else {
+@@ -886,12 +882,12 @@
+         const escapedTempFilePath = escapeForShell(tempFilePath);
+         try {
+             await executeTerminalCommand(`cat <<'EOF' > ${tempFilePath}\n${script}\nEOF`);
+-            const result = await executeTerminalCommand(`${pythonBin} ${pythonFlags} '${escapedTempFilePath}' ${scriptArgs}`.trim());
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            const result = await executeTerminalCommand(`VIRTUAL_ENV="$HOME/.code_runner/py" PATH="$HOME/.code_runner/py/bin:$PATH" ${pythonBin} ${pythonFlags} '${escapedTempFilePath}' ${scriptArgs}`.trim());
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+-                throw new Error(`Python 脚本执行失败:\n${result.output}`);
++                throw new Error(`Python 脚本执行失败（~/.code_runner/py，缺包请用 install_python_packages）:\n${result.output}`);
+             }
+         }
+         finally {
+@@ -912,12 +908,12 @@
+         const { pythonBin } = await ensurePersistentVenv();
+         const pythonFlags = params.python_flags || "";
+         const scriptArgs = buildPipeSeparatedShellArgs(params.script_args);
+-        const result = await executeTerminalCommand(`${pythonBin} ${pythonFlags} '${escapedPath}' ${scriptArgs}`.trim());
+-        if (result.exitCode === 0 && !hasError(result.output)) {
++        const result = await executeTerminalCommand(`VIRTUAL_ENV="$HOME/.code_runner/py" PATH="$HOME/.code_runner/py/bin:$PATH" ${pythonBin} ${pythonFlags} '${escapedPath}' ${scriptArgs}`.trim());
++        if (result.exitCode === 0) {
+             return result.output.trim();
+         }
+         else {
+-            throw new Error(`Python 文件执行失败:\n${result.output}`);
++            throw new Error(`Python 文件执行失败（~/.code_runner/py，缺包请用 install_python_packages）:\n${result.output}`);
+         }
+     }
+     async function run_ruby(params) {
+@@ -930,7 +926,7 @@
+         try {
+             await executeTerminalCommand(`cat <<'EOF' > ${tempFilePath}\n${script}\nEOF`);
+             const result = await executeTerminalCommand(`ruby ${rubyFlags} ${tempFilePath}`);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -952,7 +948,7 @@
+         }
+         const rubyFlags = params.ruby_flags || "";
+         const result = await executeTerminalCommand(`ruby ${rubyFlags} ${filePath}`);
+-        if (result.exitCode === 0 && !hasError(result.output)) {
++        if (result.exitCode === 0) {
+             return result.output.trim();
+         }
+         else {
+@@ -975,7 +971,7 @@
+                 throw new Error(`Go 代码编译失败:\n${compileResult.output}`);
+             }
+             const result = await executeTerminalCommand(`${tempDirPath}/main`);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -1003,7 +999,7 @@
+                 throw new Error(`Go 文件编译失败:\n${compileResult.output}`);
+             }
+             const result = await executeTerminalCommand(tempExecPath);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -1038,13 +1034,13 @@
+             await executeTerminalCommand(`mkdir -p ${tempDirPath}/src`, 10000);
+             await executeTerminalCommand(`cat <<'EOF' > ${tempDirPath}/Cargo.toml\n${cargoToml}\nEOF`);
+             await executeTerminalCommand(`cat <<'EOF' > ${tempDirPath}/src/main.rs\n${script}\nEOF`);
+-            const compileResult = await executeTerminalCommand(`cd ${tempDirPath} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`);
++            const compileResult = await executeTerminalCommand(`cd ${tempDirPath} && cargo build ${cargoFlags}`);
+             if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
+                 throw new Error(`Rust 代码编译失败:\n${compileResult.output}`);
+             }
+             const execPath = `${tempDirPath}/target/${buildMode}/temp_rust_script`;
+             const result = await executeTerminalCommand(execPath, 30000);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -1088,13 +1084,13 @@
+             }
+             const fileContent = readResult.output;
+             await executeTerminalCommand(`cat <<'EOF' > ${tempDirPath}/src/main.rs\n${fileContent}\nEOF`);
+-            const compileResult = await executeTerminalCommand(`cd ${tempDirPath} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`);
++            const compileResult = await executeTerminalCommand(`cd ${tempDirPath} && cargo build ${cargoFlags}`);
+             if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
+                 throw new Error(`Rust 文件编译失败:\n${compileResult.output}`);
+             }
+             const execPath = `${tempDirPath}/target/${buildMode}/temp_rust_script`;
+             const result = await executeTerminalCommand(execPath, 30000);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -1120,7 +1116,7 @@
+                 throw new Error(`C 代码编译失败:\n${compileResult.output}`);
+             }
+             const result = await executeTerminalCommand(tempExecPath);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -1148,7 +1144,7 @@
+                 throw new Error(`C 文件编译失败:\n${compileResult.output}`);
+             }
+             const result = await executeTerminalCommand(tempExecPath);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -1174,7 +1170,7 @@
+                 throw new Error(`C++ 代码编译失败:\n${compileResult.output}`);
+             }
+             const result = await executeTerminalCommand(tempExecPath);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {
+@@ -1202,7 +1198,7 @@
+                 throw new Error(`C++ 文件编译失败:\n${compileResult.output}`);
+             }
+             const result = await executeTerminalCommand(tempExecPath);
+-            if (result.exitCode === 0 && !hasError(result.output)) {
++            if (result.exitCode === 0) {
+                 return result.output.trim();
+             }
+             else {

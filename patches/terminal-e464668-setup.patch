@@ -1,0 +1,89 @@
+--- a/src/main/java/com/ai/assistance/operit/terminal/ui/SetupScreen.kt
++++ b/src/main/java/com/ai/assistance/operit/terminal/ui/SetupScreen.kt
+@@ -354,15 +354,7 @@
+                     // 系统升级
+                     commands.add("apt upgrade -y")
+                     
+-                    // 为 pip/pipx 设置国内镜像（永久配置）
+-                    commands.add("mkdir -p ~/.config/pip")
+-                    commands.add("echo '[global]' > ~/.config/pip/pip.conf")
+-                    commands.add("echo 'index-url = https://pypi.tuna.tsinghua.edu.cn/simple' >> ~/.config/pip/pip.conf")
+-                    
+-                    // 为 uv/uvx 设置国内镜像（永久配置）
+-                    commands.add("mkdir -p ~/.config/uv")
+-                    commands.add("echo 'index-url = \"https://pypi.tuna.tsinghua.edu.cn/simple\"' > ~/.config/uv/uv.toml")
+-                    
++                    // Respect existing user-selected pip and uv sources.
+                     // 收集选中的包
+                     val selectedAptPackages = mutableListOf<String>()
+                     val selectedNpmPackages = mutableListOf<String>()
+@@ -377,7 +369,7 @@
+                                     val rustSource = sourceManager.getSelectedSource(PackageManagerType.RUST)
+                                     val rustEnvCommand = sourceManager.getRustSourceEnvCommand(rustSource)
+                                     // 添加环境变量设置和安装命令
+-                                    selectedCustomCommands.add("$rustEnvCommand && curl -v --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y")
++                                    selectedCustomCommands.add("$rustEnvCommand && (set -o pipefail; curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal) && export PATH=\"\$HOME/.cargo/bin:\$PATH\" && rustc --version && cargo --version && command -v cc")
+                                 } else if (pkg.id == "uv" || pkg.id == "nodejs") {
+                                     selectedCustomCommands.add(pkg.command)
+                                 } else if (category.id == "nodejs" && pkg.id != "nodejs") {
+@@ -408,6 +400,17 @@
+                         }
+                     }
+                     
++                    // Install Python venv support together with pip. System pip alone
++                    // cannot bootstrap the isolated code_runner interpreter.
++                    if (selectedPackages["python3-pip"] == true || selectedPackages["python3-venv"] == true) {
++                        allAptDeps.add("python3-venv")
++                        allAptDeps.add("python3-pip")
++                    }
++                    if (selectedNpmPackages.isNotEmpty() && packageStatus["nodejs"] != InstallStatus.INSTALLED &&
++                        selectedPackages["nodejs"] != true) {
++                        allAptDeps.add("curl")
++                        selectedCustomCommands.add(packageCategories.first { it.id == "nodejs" }.packages.first { it.id == "nodejs" }.command)
++                    }
+                     // 添加选中的 apt 包
+                     allAptDeps.addAll(selectedAptPackages)
+                     
+@@ -429,14 +432,8 @@
+                     
+                     // 安装 NPM 包（如果 nodejs 已经安装或被选中）
+                     if (selectedNpmPackages.isNotEmpty()) {
+-                        // 更换为淘宝源
+-                        commands.add("npm config set registry https://registry.npmmirror.com/")
+-                        // 清理 npm 缓存
+-                        commands.add("npm cache clean --force")
+-                        // 安装pnpm
+-                        commands.add("npm install -g pnpm")
+-                        // 使用 pnpm 安装其他包
+-                        commands.add("pnpm add -g ${selectedNpmPackages.joinToString(" ")}")
++                        // Do not overwrite the registry, clear caches or require PNPM_HOME.
++                        commands.add("npm --version && npm install -g pnpm ${selectedNpmPackages.joinToString(" ")} && pnpm --version")
+                     }
+                     
+                     commandsToRun.value = commands
+@@ -640,10 +637,10 @@
+     scope: CoroutineScope
+ ): Boolean {
+     val command: String = when (pkg.id) {
+-        "rust" -> "command -v rustc"
++        "rust" -> "PATH=\"\$PATH:\$HOME/.cargo/bin\"; rustc --version && cargo --version && command -v cc && echo READY_RUST"
+         "uv" -> "command -v uv"
+-        "nodejs" -> "node -v 2>/dev/null"
+-        "pnpm" -> "test -f \"\$(npm prefix -g)/bin/pnpm\" && echo FOUND_PNPM"
++        "nodejs" -> "npm --version >/dev/null 2>&1 && node -v 2>/dev/null"
++        "pnpm" -> "pnpm --version >/dev/null 2>&1 && echo FOUND_PNPM"
+         "go" -> "command -v go"
+         "ssh" -> "command -v ssh"
+         "sshpass" -> "command -v sshpass"
+@@ -663,8 +660,9 @@
+             val majorVersion = versionMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+             majorVersion >= 24
+         }
+-        "rust", "uv", "go", "ssh", "sshpass", "openssh-server", "gradle" -> output.isNotBlank() && !output.contains("not found")
+-        "pnpm" -> output.contains("FOUND_PNPM")
++        "rust" -> output.lineSequence().any { it.trim() == "READY_RUST" }
++        "uv", "go", "ssh", "sshpass", "openssh-server", "gradle" -> output.isNotBlank() && !output.contains("not found")
++        "pnpm" -> output.lineSequence().any { it.trim() == "FOUND_PNPM" }
+         else -> output.contains("Status: install ok installed")
+     }
+ }

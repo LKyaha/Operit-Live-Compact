@@ -1,0 +1,315 @@
+--- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
++++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
+@@ -55,14 +55,17 @@
+     }
+     fun guard(context: android.content.Context, chat: String?, window: Int, size: Long) {
+         if (chat.isNullOrBlank() || window < 4096 || size < window * 0.85 ||
+-            (!monitor(context) && !manual(context, chat))) return
++            (!monitor(context) && !(prefs(context).getBoolean("enabled", true) && manual(context, chat)))) return
+         record(chat, window, size)
+         val message = "预计输入 $size / $window，为预留 15% 安全空间并暂停发送。请点右上角圆圈手动优化，仍超限时减少附件或缩短输入。"
+         val run = start(chat)
+         finish(chat, run, message)
+         throw java.io.IOException(message)
+     }
+-    data class Report(val start: Long, val status: String? = null)
++    data class Report(val start: Long, val status: String? = null) {
++        @Volatile var manualApplied = false
++        @Volatile var manualNote: String? = null
++    }
+     val reports = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Report>>(emptyMap())
+     val latest = kotlinx.coroutines.flow.MutableStateFlow("本次启动后暂无记录")
+ 
+@@ -329,6 +332,14 @@
+                         }
+                 }
+             val mutation = parseMutation(decoded, current)
++            if (lc && resolvedHookId == "lc_estimate" && current.stage == "before_send_to_model" &&
++                current.functionType == "CHAT" && current.metadata["isSubTask"] != true &&
++                settings?.getBoolean("manual.$chat", false) == true) {
++                LiveCompactControl.reports.value[chat]?.takeIf { it.status == null }?.let { target ->
++                    target.manualApplied = mutation?.preparedHistory != null
++                    target.manualNote = (decoded as? JSONObject)?.optString("lcStatus")?.takeIf { it.isNotBlank() }
++                }
++            }
+             if (run != null && result.isSuccess) {
+                 val before = current.preparedHistory.sumOf { it.content.length }
+                 val after = mutation?.preparedHistory?.sumOf { it.content.length } ?: before
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
+@@ -1,6 +1,7 @@
+ package com.ai.assistance.operit.ui.features.chat.components
+ 
+ import com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl
++import com.ai.assistance.operit.api.chat.LiveSpeed
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.ActivityResultLauncher
+ import androidx.activity.result.contract.ActivityResultContracts
+@@ -172,6 +173,14 @@
+         ) {
+             val lcChat by actualViewModel.currentChatId.collectAsState()
+             val lcReports by LiveCompactControl.reports.collectAsState()
++            val allRates by LiveSpeed.rates.collectAsState()
++            val rates = allRates[lcChat.orEmpty()]
++            val nativeBusy by actualViewModel.isSummarizing.collectAsState()
++            val nativeEnabled by actualViewModel.enableSummary.collectAsState()
++            Column(horizontalAlignment = Alignment.End) {
++                SpeedLine("P", rates?.p, rates?.sourceP)
++                SpeedLine("D", rates?.d, rates?.sourceD)
++            }
+             val lcReport = lcReports[lcChat.orEmpty()]
+             val busy = lcReport != null && lcReport.status == null
+             val seconds = remember(lcChat, lcReport) { mutableStateOf(0L) }
+@@ -246,17 +255,33 @@
+                                         .background(MaterialTheme.colorScheme.surface)
+                 ) {
+                     val recoveryChat = lcChat.orEmpty()
+-                    val canOptimize = !busy && recoveryChat.isNotBlank() && recoveryChat !in activeStreamingChatIds
++                    val canOptimize = !busy && !nativeBusy && recoveryChat.isNotBlank() && recoveryChat !in activeStreamingChatIds
+                     val manual = LiveCompactControl.manual(context, recoveryChat)
+                     DropdownMenuItem(
+-                        text = { Text(if (manual) "再次优化本会话 · Live Compact" else "手动优化本会话 · Live Compact") },
++                        text = {
++                            Column {
++                                Text("手动优化上下文")
++                                Text(when {
++                                    nativeBusy -> "正在总结"
++                                    busy -> "正在优化"
++                                    recoveryChat in activeStreamingChatIds -> "请先停止生成"
++                                    LiveCompactControl.prefs(context).getBoolean("enabled", true) -> "Live Compact · 本地压缩"
++                                    nativeEnabled -> "原生总结 · 调用总结模型"
++                                    else -> "两种方式均已关闭"
++                                }, style = MaterialTheme.typography.labelSmall)
++                            }
++                        },
+                         enabled = canOptimize,
+                         onClick = {
+                             setShowDetailedStats(false)
+                             actualViewModel.optimizeLiveCompact(recoveryChat, true)
+                         }
+                     )
+-                    if (manual) DropdownMenuItem(
++                    if (rates != null) {
++                        val summaries by LiveSpeed.history.collectAsState()
++                        SpeedHistory(rates, summaries[recoveryChat])
++                    }
++                    if (manual && LiveCompactControl.prefs(context).getBoolean("enabled", true)) DropdownMenuItem(
+                         text = { Text("恢复常规压缩") },
+                         enabled = canOptimize,
+                         onClick = {
+@@ -309,6 +334,48 @@
+             }
+         }
+     }
++}
++
++private fun speedText(value: Double?, source: String? = null, compact: Boolean = false): String {
++    val number = when {
++        value == null -> "—"
++        value >= (if (compact) 2000 else 10000) -> String.format(java.util.Locale.ROOT, if (compact) "%.1fK" else "%.1fk", value/1000)
++        value >= 100 -> String.format(java.util.Locale.ROOT, "%.0f", value)
++        else -> String.format(java.util.Locale.ROOT, "%.1f", value)
++    }
++    return if (source?.startsWith("估算") == true) "≈$number" else number
++}
++
++@Composable
++private fun SpeedHistory(rates: LiveSpeed.Rates, stats: LiveSpeed.Stats?) {
++    Column(Modifier.width(268.dp).padding(horizontal = 16.dp, vertical = 8.dp),
++        verticalArrangement = Arrangement.spacedBy(4.dp)) {
++        Text("当前对话 · token/s", style = MaterialTheme.typography.titleSmall)
++        Text("P 预填充 ${speedText(rates.p, rates.sourceP)} · ${rates.sourceP}\n" +
++            "D 生成 ${speedText(rates.d, rates.sourceD)} · ${rates.sourceD}",
++            style = MaterialTheme.typography.bodySmall)
++        if (stats != null) {
++            Text("本次启动 · 已完成 ${stats.count} 次请求", style = MaterialTheme.typography.labelMedium)
++            Text("均值 P ${speedText(stats.meanP)} (${stats.nP}次)  D ${speedText(stats.meanD)} (${stats.nD}次)",
++                style = MaterialTheme.typography.bodySmall)
++            Text("最近请求 · P / D · 首段等待", style = MaterialTheme.typography.labelMedium)
++            stats.recent.forEach { item ->
++                val kind = if (item.continuation) "续发" else "首发"
++                val r = item.rates
++                val wait = item.waitMs?.let { String.format(java.util.Locale.ROOT, "%.2fs", it/1000.0) } ?: "—"
++                Text("#${item.number} $kind  ${speedText(r.p,r.sourceP)} / ${speedText(r.d,r.sourceD)}  $wait",
++                    style = MaterialTheme.typography.bodySmall)
++            }
++            Text("≈ 为估算，均值含估算，缺失项不计", style = MaterialTheme.typography.labelSmall)
++        }
++    }
++}
++
++@Composable
++private fun SpeedLine(label: String, value: Double?, source: String?) {
++    Text("$label ${speedText(value, source, compact = true)}", fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
++        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
++        color = MaterialTheme.colorScheme.onSurfaceVariant)
+ }
+ 
+ @Composable
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
+@@ -1671,7 +1671,22 @@
+     fun optimizeLiveCompact(chat: String, manual: Boolean) {
+         if (chat.isBlank() || currentChatId.value != chat || chat in activeStreamingChatIds.value) return
+         val prefs = LiveCompactControl.prefs(context)
+-        if (manual && (!prefs.getBoolean("enabled", true) || !ToolPkgPromptHookBridge.liveCompactRegistered())) {
++        if (isSummarizing.value) {
++            showToast("正在总结，请稍候")
++            return
++        }
++        if (manual && !prefs.getBoolean("enabled", true)) {
++            when {
++                !enableSummary.value -> showToast("请在上下文和总结中启用 Live Compact 或当前模型的对话总结")
++                chatHistory.value.none { it.sender == "ai" || it.sender == "user" } -> showToast("当前会话还没有可总结的消息")
++                else -> {
++                    showToast("正在使用当前模型配置的原生总结")
++                    manuallySummarizeConversation()
++                }
++            }
++            return
++        }
++        if (manual && !ToolPkgPromptHookBridge.liveCompactRegistered()) {
+             showToast("请先在上下文和总结中启用 Live Compact，并检查工具包注册")
+             return
+         }
+@@ -1692,14 +1707,17 @@
+                 if (manual) prefs.edit().putBoolean(key, true).apply() else prefs.edit().remove(key).apply()
+                 val after = messageCoordinationDelegate.refreshStableContextWindow(chatId = chat)
+                 if (after != null && after > 0L) {
+-                    completed = true
++                    completed = !manual || run.manualApplied
+                     val detail = when {
++                        !completed -> run.manualNote ?: "未应用压缩，请检查冻结状态、受保护内容或插件超时"
+                         !manual -> "已恢复常规压缩"
+                         after >= window * 0.85 -> "仍超安全线，请减少附件或缩短输入，发送保护仍生效"
+                         after >= before -> "估算未下降，请检查冻结状态、附件和受保护内容"
+                         else -> "本会话已使用优化模式，可在圆圈菜单恢复"
+                     }
+-                    outcome = "估算 $before → $after / $window · $detail"
++                    val limit = if (!completed && after >= window * 0.85) " · 仍超安全线" else ""
++                    val note = run.manualNote?.takeIf { completed && it.contains("失败") }?.let { " · $it" }.orEmpty()
++                    outcome = "估算 $before → $after / $window · $detail$note$limit"
+                 }
+             } catch (e: kotlinx.coroutines.CancellationException) {
+                 throw e
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+@@ -1127,6 +1127,7 @@
+                     // 使用新的Stream API
+                     AppLogger.d(TAG, "sendMessage请求前准备耗时: ${tAfterGetTools - startTime}ms, 流式输出: $stream")
+                     val requestStartTime = messageTimingNow()
++                    val liveSpeed = if (!isSubTask && functionType == FunctionType.CHAT) LiveSpeed.start(chatId, stream) else null
+                     val responseStream =
+                             serviceForFunction.sendMessage(
+                                     context = this@EnhancedAIService.context,
+@@ -1135,7 +1136,7 @@
+                                     enableThinking = enableThinking,
+                                     stream = stream,
+                                     availableTools = availableTools,
+-                                    onTokensUpdated = { input, cachedInput, output ->
++                                    onTokensUpdated = LiveSpeed.Counter(liveSpeed) { input, cachedInput, output ->
+                                         currentRequestInputTokenCount = input.coerceAtLeast(0)
+                                         currentRequestOutputTokenCount = output.coerceAtLeast(0)
+                                         currentRequestCachedInputTokenCount = cachedInput.coerceAtLeast(0)
+@@ -1188,6 +1189,7 @@
+  
+                         try {
+                             responseStream.collect { content ->
++                                liveSpeed?.chunk(content)
+                                 // 第一次收到响应，更新状态
+                                 if (isFirstChunk) {
+                                     if (!isSubTask) {
+@@ -1237,6 +1239,7 @@
+                     val inputTokens = serviceForFunction.inputTokenCount
+                     val cachedInputTokens = serviceForFunction.cachedInputTokenCount
+                     val outputTokens = serviceForFunction.outputTokenCount
++                    liveSpeed?.finish(inputTokens, cachedInputTokens, outputTokens)
+                     execContext.lcWindowUsed = maxOf(inputTokens.toLong(), execContext.lcWindowUsed) + outputTokens
+                     accumulatedInputTokenCount += inputTokens
+                     accumulatedOutputTokenCount += outputTokens
+@@ -2374,6 +2377,7 @@
+                 }
+                 // 发送消息并获取响应流
+                 val aiStartTime = messageTimingNow()
++                val liveSpeed = if (!isSubTask && functionType == FunctionType.CHAT) LiveSpeed.start(chatId, stream, continuation = true) else null
+                 val responseStream =
+                         serviceForFunction.sendMessage(
+                                 context = this@EnhancedAIService.context,
+@@ -2382,7 +2386,7 @@
+                                 enableThinking = enableThinking,
+                                 stream = stream,
+                                 availableTools = availableTools,
+-                                onTokensUpdated = { input, cachedInput, output ->
++                                onTokensUpdated = LiveSpeed.Counter(liveSpeed) { input, cachedInput, output ->
+                                     currentRequestInputTokenCount = input.coerceAtLeast(0)
+                                     currentRequestOutputTokenCount = output.coerceAtLeast(0)
+                                     currentRequestCachedInputTokenCount = cachedInput.coerceAtLeast(0)
+@@ -2437,6 +2441,7 @@
+ 
+                     try {
+                         responseStream.collect { content ->
++                            liveSpeed?.chunk(content)
+                             if (isFirstChunk) {
+                                 isFirstChunk = false
+                                 logMessageTiming(
+@@ -2476,6 +2481,7 @@
+                 val inputTokens = serviceForFunction.inputTokenCount
+                 val cachedInputTokens = serviceForFunction.cachedInputTokenCount
+                 val outputTokens = serviceForFunction.outputTokenCount
++                liveSpeed?.finish(inputTokens, cachedInputTokens, outputTokens)
+                 context.lcWindowUsed = maxOf(inputTokens.toLong(), currentTokens) + outputTokens
+                 accumulatedInputTokenCount += inputTokens
+                 accumulatedOutputTokenCount += outputTokens
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
+@@ -1,6 +1,7 @@
+ package com.ai.assistance.operit.api.chat.llmprovider
+ 
+ import android.content.Context
++import com.ai.assistance.operit.api.chat.LiveSpeed
+ import android.net.Uri
+ import android.os.Environment
+ import android.util.Base64
+@@ -140,6 +141,18 @@
+     override val providerModel: String
+         get() = "${providerType.name}:$modelName"
+ 
++    private fun reportLiveSpeed(json: JSONObject, callback: suspend (Long, Long, Long) -> Unit) {
++        val meter = (callback as? LiveSpeed.Counter)?.meter ?: return
++        val t = json.optJSONObject("timings") ?: json.optJSONObject("response")?.optJSONObject("timings") ?: return
++        fun rate(name: String): Double {
++            val direct = t.optDouble(name + "_per_second", Double.NaN)
++            if (direct.isFinite() && direct > 0) return direct
++            val ms = t.optDouble(name + "_ms", 0.0)
++            return if (ms > 0) t.optDouble(name + "_n", 0.0) * 1000 / ms else 0.0
++        }
++        meter.timings(rate("prompt"), rate("predicted"), t.optDouble("predicted_ms", 0.0), t.optDouble("prompt_ms", 0.0), t.optDouble("prompt_n", 0.0), t.optDouble("predicted_n", 0.0))
++    }
++
+     private suspend fun applyUsageToCounters(
+         usage: JSONObject?,
+         onTokensUpdated: suspend (input: Long, cachedInput: Long, output: Long) -> Unit,
+@@ -3151,6 +3164,7 @@
+                 try {
+                     val jsonResponse = JSONObject(data)
+                     throwIfOpenAiErrorPayload(context, jsonResponse)
++                    reportLiveSpeed(jsonResponse, onTokensUpdated)
+ 
+                     if (useResponsesApi) {
+                         processResponsesStreamingEvent(context, jsonResponse, state, emitter, onTokensUpdated, onUsageReported, attemptNumber)
+@@ -3255,6 +3269,7 @@
+ 
+                 try {
+                     if (retryCount > 0) {
++                        (onTokensUpdated as? LiveSpeed.Counter)?.meter?.restart()
+                         AppLogger.d(
+                             "AIService",
+                             "【重试】原子回滚后重新请求，本轮已撤回内容长度: ${receivedContent.length}"
+@@ -3357,6 +3372,7 @@
+                             try {
+                                 val jsonResponse = JSONObject(responseText)
+                                 throwIfOpenAiErrorPayload(context, jsonResponse)
++                                reportLiveSpeed(jsonResponse, onTokensUpdated)
+                                 val handledImages = tryHandleOpenAiImageResponse(jsonResponse, emitter, null)
+ 
+                                 if (useResponsesApi) {

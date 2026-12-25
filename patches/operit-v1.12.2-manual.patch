@@ -1,0 +1,123 @@
+--- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
++++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
+@@ -36,6 +36,8 @@
+         p.getString("preset", null)?.takeIf { it in presets } ?: presets.first()
+     fun prefs(context: android.content.Context) =
+         context.getSharedPreferences("live_compact_controls", android.content.Context.MODE_PRIVATE)
++    fun manual(context: android.content.Context, chat: String) =
++        prefs(context).getBoolean("manual.$chat", false)
+     private val hot = android.util.LruCache<String, Int>(64)
+     fun near(chat: String, window: Int) = window >= 4096 && hot.get(chat) == window
+     fun monitor(context: android.content.Context): Boolean {
+@@ -52,9 +54,10 @@
+         return true
+     }
+     fun guard(context: android.content.Context, chat: String?, window: Int, size: Long) {
+-        if (chat.isNullOrBlank() || window < 4096 || size < window * 0.85 || !monitor(context)) return
++        if (chat.isNullOrBlank() || window < 4096 || size < window * 0.85 ||
++            (!monitor(context) && !manual(context, chat))) return
+         record(chat, window, size)
+-        val message = "预计输入 $size / $window，为预留 15% 安全空间并暂停发送。请插入总结、减少附件或新建对话。"
++        val message = "预计输入 $size / $window，为预留 15% 安全空间并暂停发送。请点右上角圆圈手动优化，仍超限时减少附件或缩短输入。"
+         val run = start(chat)
+         finish(chat, run, message)
+         throw java.io.IOException(message)
+@@ -286,6 +289,7 @@
+                         if (settings == null) current else current.copy(metadata = current.metadata +
+                             mapOf("lcPressure" to settings.getBoolean("pressure", false),
+                                 "lcPreset" to LiveCompactControl.preset(settings),
++                                "lcManual" to settings.getBoolean("manual.$chat", false),
+                                 "lcGuard" to settings.getBoolean("guard", true),
+                                 "lcHot" to LiveCompactControl.near(chat,
+                                     (current.metadata["lcWindow"] as? Number)?.toInt() ?: 0)))
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
+@@ -245,6 +245,25 @@
+                                 Modifier.width(IntrinsicSize.Min)
+                                         .background(MaterialTheme.colorScheme.surface)
+                 ) {
++                    val recoveryChat = lcChat.orEmpty()
++                    val canOptimize = !busy && recoveryChat.isNotBlank() && recoveryChat !in activeStreamingChatIds
++                    val manual = LiveCompactControl.manual(context, recoveryChat)
++                    DropdownMenuItem(
++                        text = { Text(if (manual) "再次优化本会话 · Live Compact" else "手动优化本会话 · Live Compact") },
++                        enabled = canOptimize,
++                        onClick = {
++                            setShowDetailedStats(false)
++                            actualViewModel.optimizeLiveCompact(recoveryChat, true)
++                        }
++                    )
++                    if (manual) DropdownMenuItem(
++                        text = { Text("恢复常规压缩") },
++                        enabled = canOptimize,
++                        onClick = {
++                            setShowDetailedStats(false)
++                            actualViewModel.optimizeLiveCompact(recoveryChat, false)
++                        }
++                    )
+                     if (lcReport != null) DropdownMenuItem(
+                         text = {
+                             Text("Live Compact\n" + (lcReport.status ?: "正在检查和压缩 · ${seconds.value} 秒"))
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
+@@ -16,6 +16,8 @@
+ import com.ai.assistance.operit.ui.features.chat.components.ChatStyle
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
++import com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl
++import com.ai.assistance.operit.plugins.toolpkg.ToolPkgPromptHookBridge
+ import com.ai.assistance.operit.api.chat.ChatRuntimeHolder
+ import com.ai.assistance.operit.api.chat.ChatRuntimeSlot
+ import com.ai.assistance.operit.api.chat.EnhancedAIService
+@@ -1666,6 +1668,51 @@
+     }
+     fun popupMessage(message: String) = uiStateDelegate.showPopupMessage(message)
+     fun clearPopupMessage() = uiStateDelegate.clearPopupMessage()
++    fun optimizeLiveCompact(chat: String, manual: Boolean) {
++        if (chat.isBlank() || currentChatId.value != chat || chat in activeStreamingChatIds.value) return
++        val prefs = LiveCompactControl.prefs(context)
++        if (manual && (!prefs.getBoolean("enabled", true) || !ToolPkgPromptHookBridge.liveCompactRegistered())) {
++            showToast("请先在上下文和总结中启用 Live Compact，并检查工具包注册")
++            return
++        }
++        if (LiveCompactControl.reports.value[chat]?.let { it.status == null } == true) return
++        val window = (maxWindowSizeInK.value * 1024).toLong()
++        if (manual && window < 4096L) {
++            showToast("当前模型窗口尚未就绪或小于 4096")
++            return
++        }
++        val before = currentWindowSize.value
++        val run = LiveCompactControl.start(chat)
++        val key = "manual.$chat"
++        val old = prefs.getBoolean(key, false)
++        viewModelScope.launch {
++            var outcome = "未完成，已保留原记录"
++            var completed = false
++            try {
++                if (manual) prefs.edit().putBoolean(key, true).apply() else prefs.edit().remove(key).apply()
++                val after = messageCoordinationDelegate.refreshStableContextWindow(chatId = chat)
++                if (after != null && after > 0L) {
++                    completed = true
++                    val detail = when {
++                        !manual -> "已恢复常规压缩"
++                        after >= window * 0.85 -> "仍超安全线，请减少附件或缩短输入，发送保护仍生效"
++                        after >= before -> "估算未下降，请检查冻结状态、附件和受保护内容"
++                        else -> "本会话已使用优化模式，可在圆圈菜单恢复"
++                    }
++                    outcome = "估算 $before → $after / $window · $detail"
++                }
++            } catch (e: kotlinx.coroutines.CancellationException) {
++                throw e
++            } catch (_: Exception) {
++                outcome = "优化失败，已保留原记录，请检查工具包和存储空间"
++            } finally {
++                if (!completed) prefs.edit().putBoolean(key, old).apply()
++                LiveCompactControl.finish(chat, run, outcome)
++            }
++            if (currentChatId.value == chat) showToast(outcome)
++        }
++    }
++
+     fun showToast(message: String) = uiStateDelegate.showToast(message)
+     fun clearToastEvent(eventId: Long) = uiStateDelegate.clearToastEvent(eventId)
+ 

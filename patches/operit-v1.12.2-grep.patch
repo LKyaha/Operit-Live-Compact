@@ -1,0 +1,161 @@
+--- a/app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFileSystemTools.kt
++++ b/app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFileSystemTools.kt
+@@ -47,6 +47,7 @@
+ import com.ai.assistance.operit.util.FFmpegUtil
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.async
++import kotlinx.coroutines.ensureActive
+ import kotlinx.coroutines.awaitAll
+ import kotlinx.coroutines.coroutineScope
+ import kotlinx.coroutines.flow.Flow
+@@ -82,6 +83,7 @@
+ open class StandardFileSystemTools(protected val context: Context) {
+     companion object {
+         protected const val TAG = "FileSystemTools"
++        private val grepModelSlots = java.util.concurrent.Semaphore(2)
+         // 特殊文件类型扩展名列表（需要特殊处理提取文本的文件类型）
+         protected val SPECIAL_FILE_EXTENSIONS = listOf(
+             "doc", "docx",      // Word documents
+@@ -182,6 +184,27 @@
+         val modelConfigManager = ModelConfigManager(context)
+         val mapping = functionalConfigManager.getConfigMappingForFunction(FunctionType.GREP)
+         return modelConfigManager.getModelParametersForConfig(mapping.configId)
++    }
++
++    // Some providers block in Call.execute(). A timeout around collect alone can
++    // still wait for that worker. Bound outstanding calls and ignore late replies.
++    private suspend fun boundedGrep(prompt: String, waitMs: Long = 45_000L, onTimeout: () -> Unit): String? {
++        kotlinx.coroutines.currentCoroutineContext().ensureActive()
++        if (!grepModelSlots.tryAcquire()) return null
++        val worker = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
++            runGrepModel(prompt)
++        }
++        worker.invokeOnCompletion { grepModelSlots.release() }
++        return try {
++            kotlinx.coroutines.withTimeoutOrNull(waitMs) { worker.await() }
++                .also { if (it == null) onTimeout() }
++                ?.takeIf { it.isNotBlank() }
++        } catch (e: Exception) {
++            kotlinx.coroutines.currentCoroutineContext().ensureActive()
++            null
++        } finally {
++            worker.cancel()
++        }
+     }
+ 
+     protected suspend fun runGrepModel(prompt: String): String {
+@@ -195,7 +218,8 @@
+                 modelParameters = modelParameters,
+                 enableThinking = false,
+                 stream = false,
+-                availableTools = null
++                availableTools = null,
++                enableRetry = false
+             )
+         stream.collect { chunk -> sb.append(chunk) }
+         return sb.toString().trim()
+@@ -623,6 +647,16 @@
+             val perRoundSearchSpan = 0.2f
+             val perRoundRefineSpan = 0.05f
+ 
++            var issue: String? = null
++            suspend fun requestModel(prompt: String, stage: String): String? {
++                var timedOut = false
++                val reply = boundedGrep(prompt) { timedOut = true }
++                if (reply == null) {
++                    val reason = if (timedOut) "timed out after 45s" else "unavailable or empty response"
++                    issue = "grep_context $stage $reason. Search incomplete. Verify with grep_code before concluding absence."
++                }
++                return reply
++            }
+             for (round in 1..3) {
+                 val roundBase = 0.1f + (round - 1) * (perRoundSearchSpan + perRoundRefineSpan)
+                 AppLogger.d(TAG, "grep_context: Starting search round $round/3. queries=${queries.joinToString(" | ") { it.take(60) }}")
+@@ -655,9 +689,16 @@
+                         useEnglish = useEnglish
+                     )
+ 
+-                ToolProgressBus.update(toolName, roundBase + perRoundSearchSpan, "Planning next steps (round $round/3)...")
++                ToolProgressBus.update(toolName, roundBase + perRoundSearchSpan,
++                    if (useEnglish) "Search planning $round/3 (up to 45s)" else "搜索规划 $round/3（最多等待 45 秒）")
+                 val planStart = System.currentTimeMillis()
+-                val planRaw = runGrepModel(planPrompt)
++                val planRaw = requestModel(planPrompt, "planning round $round/3")
++                if (planRaw == null) {
++                    for (c in storedBatchCandidates) {
++                        if (overallDedup.add("${c.filePath}#${c.lineNumber}")) allCandidates.add(c)
++                    }
++                    break
++                }
+                 val plannedQueries = normalizeQueries(parseQueryListFromModelOutput(planRaw, queries)).take(8)
+                 val readIds = parseReadIdsFromModelOutput(planRaw)
+                     .distinct()
+@@ -708,6 +749,11 @@
+                 }
+             }
+ 
++            if (issue != null && allCandidates.isEmpty()) {
++                ToolProgressBus.update(toolName, 1f, if (useEnglish) "Search planning unavailable" else "搜索规划暂不可用")
++                return ToolResult(toolName = toolName, success = false, result = StringResultData(""),
++                    error = "$issue No local matches yet.")
++            }
+             if (allCandidates.isEmpty()) {
+                 ToolProgressBus.update(toolName, 1f, "Search completed, found 0")
+                 return ToolResult(
+@@ -736,8 +782,12 @@
+                     useEnglish = useEnglish
+                 )
+ 
+-            ToolProgressBus.update(toolName, 0.85f, "Selecting most relevant matches...")
+-            val selectedIds = parseSelectedIdsFromModelOutput(runGrepModel(selectPrompt))
++            val ranking = if (issue != null) null else {
++                ToolProgressBus.update(toolName, 0.85f,
++                    if (useEnglish) "Ranking matches (up to 45s)" else "筛选匹配项（最多等待 45 秒）")
++                requestModel(selectPrompt, "ranking")
++            }
++            val selectedIds = ranking?.let { parseSelectedIdsFromModelOutput(it) }.orEmpty()
+             val selectedCandidates =
+                 if (selectedIds.isNotEmpty()) {
+                     selectedIds.mapNotNull { id -> allCandidates.getOrNull(id) }.take(maxResults)
+@@ -761,7 +811,11 @@
+                     GrepResultData.FileMatch(filePath = filePath, lineMatches = lineMatches)
+                 }
+ 
+-            ToolProgressBus.update(toolName, 1f, "Search completed, found ${selectedCandidates.size}")
++            ToolProgressBus.update(toolName, 1f, when {
++                issue == null -> "Search completed, found ${selectedCandidates.size}"
++                useEnglish -> "Model unavailable. Returning local matches"
++                else -> "模型暂不可用，已返回本地匹配项"
++            })
+             val overallElapsed = System.currentTimeMillis() - overallStartTime
+             AppLogger.d(
+                 TAG,
+@@ -773,7 +827,7 @@
+                 result =
+                 GrepResultData(
+                     searchPath = displayPath,
+-                    pattern = intent,
++                    pattern = if (issue != null) "[Partial local matches. $issue] $intent" else intent,
+                     matches = fileMatches,
+                     totalMatches = selectedCandidates.size,
+                     filesSearched = 0,
+@@ -781,7 +835,10 @@
+                 ),
+                 error = ""
+             )
++        } catch (e: kotlinx.coroutines.CancellationException) {
++            throw e
+         } catch (e: Exception) {
++            ToolProgressBus.update(toolName, 1f, "Search failed")
+             AppLogger.e(TAG, "Error performing context search", e)
+             ToolResult(
+                 toolName = toolName,
+@@ -4728,6 +4785,8 @@
+                     envLabel = "android"
+                 )
+             }
++        } catch (e: kotlinx.coroutines.CancellationException) {
++            throw e
+         } catch (e: Exception) {
+             AppLogger.e(TAG, "Error performing context search", e)
+             ToolResult(

@@ -2,24 +2,47 @@
 
 适用于 Operit AI 的增量上下文压缩插件。保留聊天记录，缩短提交给模型的旧工具输出，支持按会话查找原文和归纳已结束的阶段。
 
-**[下载 0.4.1 测试版 .toolpkg](https://github.com/LKyaha/Operit-Live-Compact/raw/refs/heads/main/Operit-Live-Compact-0.4.1.toolpkg)** · [压缩源码](main.js) · [归档源码](archive.js) · [回查工具](recall.js) · [测试](test.cjs)
+**[下载 APK 测试版](https://github.com/LKyaha/Operit-Live-Compact/releases) · [下载 0.4.2 测试版 .toolpkg](https://github.com/LKyaha/Operit-Live-Compact/raw/refs/heads/main/Operit-Live-Compact-0.4.2.toolpkg)** · [压缩源码](main.js) · [归档源码](archive.js) · [回查工具](recall.js) · [测试](test.cjs)
 
 基于 [Operit v1.12.2](https://github.com/AAswordman/Operit/tree/v1.12.2) 的 ToolPkg API 1.0.1 开发，目标为 1.12.2+2。已用 Node 和上游测试脚本验证发送钩子，尚未实机验证。移植自 [DSH Live Compact 1.3.0](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/108674b0d3f7bf5cbe02dd5cd4ce013be06294cd)。本项目独立维护。
 
-## 分身版 0.4.1 的上下文控制
+## 0.4.2 测试版
+
+**手动优化**。停止生成，点右上角上下文圆圈，选择「手动优化上下文」。Live Compact 开启时，新版分身会立即在本机重算历史，无需发送消息或调用摘要模型。圆圈菜单显示优化前后估算。此模式按会话保存，后续发送和工具续发继续使用。点「恢复常规压缩」退出。已冻结的会话先恢复。Live Compact 关闭且当前模型启用了自带总结时，同一按钮使用 Operit 的手动总结，会调用总结模型并插入摘要。两者都关闭会提示先启用。Live Compact 运行失败时不会自动转发给总结模型。
+
+Live Compact 优先摘录大型成功工具输出和普通助手回复，包括最近几轮，目标是窗口的一半或当前文本量的 75%，取较小值。摘录可能遗漏细节，原文在本机明文归档并校验，可用 live_compact 回查。不会改写聊天记录。用户要求、系统指令、附件、错误和签名内容可能使目标无法达到。手动模式保留 85% 发送保护。历史重算不包含尚未发送的草稿，服务端计数可能不同。超大历史仍受手机内存、归档空间与钩子时限约束。
+
+**速度**。圆圈左侧上行 P 为预填充，下行 D 为生成，单位 token/s。展开圆圈查看来源。展开后显示本次进程内当前会话的已完成请求数、P 和 D 各自的有效样本数及算术均值、最近 5 次请求的速度和首段等待。工具续发单独计一次，缺失值不计入均值。统计会包含同一会话切换过的模型。只在内存保留最多 64 个会话的速度统计，不写入聊天内容。接口提供连续计数时优先取最近 5 秒。只有整段计时时，P 使用整段均速。否则 P 用扣除已知缓存的输入量除以首段等待时间，含网络和排队。D 可使用最近最多 5 秒流式文本估算，短请求可使用服务端整段计时。≈ 表示估算，— 表示暂无可用计时。
+
+新版分身的「上下文和总结」可全局单选 latest（默认）、paper-v1（论文版）和 experimental（实验性自适应估算）。切换后下次检查使用新策略，重置策略估算，保留已归档的折叠。/lc-status 可查看 preset。旧宿主没有传入策略时使用 latest。
+
+开启回合预压缩和发送保护后，在每个会话的归档目录保存最多 512 条已折叠阶段索引。切换到大窗口时，只有对应原文通过完整比对才会复用折叠。保留最近三轮及手动 /lc-full。旧版归档没有此索引，需要在新版完成一次折叠。测试使用合成历史，不代表服务端实际用量。
+
+### 0.4.2 测试版的运行环境
+
+仍由用户在 Ubuntu 终端配置页选择安装。仅替换 ToolPkg 不会更新终端配置或内置 code_runner。可在 Operit 本地终端运行[只读检测脚本](scripts/check-environment.sh)，输出工具状态，不输出任务数据。首次使用前 runner 环境可能还未创建。检测结果只代表该终端的命令查找情况。
+
+- Python 依赖请调用 code_runner 的 `install_python_packages`，例如 `requests>=2|openpyxl`。运行器使用 `~/.code_runner/py`，系统 pip 安装的库不自动共享。缺少 pip 时尝试用 ensurepip 修复该虚拟环境，保留已有包。若 Ubuntu 缺少 venv 支持，请手动选择安装 python3-venv 和 python3-pip。
+- Node 依赖请调用 `install_node_packages`。工作区在 `~/.code_runner/node`。已有锁文件时沿用对应管理器，无锁文件且 pnpm 不可用时尝试 npm。安装器不再清空 npm 缓存或覆盖 npm、pip 和 uv 的源配置。
+- Rust 检查 rustc、cargo 和 cc，并在隐藏终端补充 Cargo 可执行目录。缺少工具时请在终端配置页选择 Rust。运行器不再擅自更改 rustup 默认工具链或强制指定 Cargo 镜像。
+- 测试使用隔离目录及本地包。Rust 路径测试使用模拟命令，不代替 Android Ubuntu 真机编译。
+
+## 分身版的上下文控制
 
 - 「上下文和总结」顶部显示 Live Compact 的发送钩子状态、本次启动最近处理记录和三个全局开关。主开关停用估算、首发和续发的插件处理，保留回查能力。独立导入 toolpkg 无法添加原生界面。
 - 检查发送内容时，当前聊天右上角的上下文环转动并显示“压缩”或秒数。点开查看本轮耗时、文本字符减少量或未缩短提示。处理完恢复宿主估算百分比。服务端实测 token 可能更高，尤其是图片、附件和工具定义。
 - 回合预压缩和发送保护默认开启。普通 CHAT 完成时，取本次输入估算与服务报告输入的较大值，加输出用量。达到当前配置窗口 70% 时预处理旧阶段、校验归档，并给下次请求标记高占用。最多在插件运行时缓存 64 个小阶段的本地摘录，原文相同才复用。此步骤不改聊天记录，不额外调用模型。预压缩数字仅代表候选文本变化。发送与工具续发前按宿主估算检查最终请求，达到 85% 会暂停并给出处理建议。/lc-full 仍受发送保护。窗口小于 4096、子任务、停用插件或关闭此保护时跳过。无法保证所有图片和工具开销都被准确估算。
 - 可选的近期工具结果裁剪默认关闭。文本估算达到配置窗口 70% 时，近期至少 8192 个 UTF-16 单元的成功文本工具结果也可参与归档裁剪。仍执行收益和安全检查。需要细节时用 live_compact 回查。
-- 建议保留自带总结，长文档可先试 0.65 的总结阈值。超出模型窗口时先减少附件、缩短历史或新开会话。OpenAIProvider 遇到明确的 context_length_exceeded 会停止重复发送。
+- Live Compact 可独立运行。只使用 Live Compact 时可关闭原生自动总结，避免重复处理。超出模型窗口时先减少附件、缩短历史或新开会话。OpenAIProvider 遇到明确的 context_length_exceeded 会停止重复发送。
 - 运行环境仍手动配置。旧版 Operit Clone 采用临时签名，无法原地升级到 Operit LC。请保留旧分身，导出并核实重要数据后再决定是否卸载。
 
 ## Android 分身版
 
+0.4.2 测试版的 [搜索补丁](patches/operit-v1.12.2-grep.patch) 只随新版 Clone APK 生效。`grep_context` 每次规划和最终筛选各最多等待模型 45 秒。若模型超时或不可用，工具返回已找到的本地匹配并标记为部分结果。工具向主模型说明中断阶段、超时或不可用、结果不完整，并提示用 `grep_code` 核查。没有匹配时返回错误。45 秒不包括文件扫描时间。
+
 [查看 Clone 自动构建和 APK 下载](https://github.com/LKyaha/Operit-Live-Compact/actions/workflows/clone.yml) · [角色卡预设](scripts/clone.py) · [续发补丁](patches/operit-v1.12.2-continuation.patch)
 
-1. 登录 GitHub，打开成功的构建，在 Artifacts 下载 **Operit-LC-signed**（请忽略 unsigned 中间产物），解压并核对 SHA256SUMS。安装其中的 APK，支持 Android 8.0 及以上的 arm64-v8a 设备。
+1. 从 [Releases](https://github.com/LKyaha/Operit-Live-Compact/releases) 下载标为 Pre-release 的签名 APK 和 SHA256SUMS。也可以登录 GitHub，打开成功的构建，在 Artifacts 下载 **Operit-LC-signed**（请忽略 unsigned 中间产物），解压并核对 SHA256SUMS。安装其中的 APK，支持 Android 8.0 及以上的 arm64-v8a 设备。
 2. 打开 **Operit LC**，在分身中配置自己的模型。包名为 `com.ai.assistance.operit.livecompact`，可与官方版并存，数据独立。已内置插件，不用再导入同名包。
 3. 在角色卡中选「代码助手」。它不会替换默认角色。预设全选该版本设置页可管理的内建工具，另选下列 15 个包。工具仍受全局开关、权限、模型配置与包自身依赖约束。
 
@@ -60,7 +83,7 @@ Android 版本号为 100000 加 clone.yml 的运行序号。更新应发起新�
 ## 行为与指令
 
 - 保留系统消息、用户输入和最近三个 USER 边界内的回答。受保护推理历史跳过处理。对最近各轮工具结果保留最后两个槽位，更早的成功 XML 输出经 Penro 收益判断后进行裁剪。归档失败则返回原历史。
-- 默认以 16384 token 为可用窗口，按 ASCII 约 4 字符、非 ASCII 约 1.33 个 UTF-16 单元计一个 token，使用等价输入、缓存和输出权重。0.4.1 分身版在估算、首发与续发时优先使用宿主提供的有效窗口。估算不代表真实计费或缓存命中。
+- 默认以 16384 token 为可用窗口，0.4.2 采用宿主文本估算公式，基本汉字每字 1.5 token，其余每 UTF-16 单元 0.25 token，使用等价输入、缓存和输出权重。0.4.1 分身版在估算、首发与续发时优先使用宿主提供的有效窗口。估算不代表真实计费或缓存命中。
 - Penro 的安全余量与经济决策共同控制折叠。每次重建请求视图，保留用户问题，按旧到新提取完整阶段的回答与关键行。跳过未结束、带附件、错误标记或额外元数据的阶段。重复内容复用归档。初次处理长对话可能触发宿主超时。
 - 分身版三个全局开关持久保存。聊天指令设置只保存在插件运行时内存中，按聊天区分，最多保留 64 个会话，重启或被淘汰后恢复默认。冻结不阻止宿主自身的摘要操作。
 - 消息开头使用下表指令，指令本身也会发给聊天模型。
@@ -100,7 +123,7 @@ OPERIT_RUNNER=/path/to/toolpkg_hook_runner.js sh build.sh
 ```sh
 node scripts/vendor.cjs check    # 比较上游 HEAD，变动时退出码为 2
 node scripts/vendor.cjs audit    # 下载锁定的源文件，复核转换
-node scripts/parity.mjs /path/to/pinned-checkout  # Node 22+，比较 300 组决策
+node scripts/parity.mjs /path/to/pinned-checkout  # Node 22+，比较三种策略共 900 组决策
 # 审查新提交后再执行以下操作，随后检查 diff 并重跑测试
 node scripts/vendor.cjs sync <完整提交SHA>
 sh build.sh

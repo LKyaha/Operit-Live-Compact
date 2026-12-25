@@ -22,17 +22,20 @@ function marker(id) {
     return "[LC#" + id + " 如需细节，调用 live_compact:context，action=read，id=" + id + "]";
 }
 
-async function compactTool(chat, turn, policy) {
+async function compactTool(chat, turn, policy, recovery=null) {
+    const minimum=recovery !== null ? 512 : 2048;
     const xml = turn.content;
-    if (xml.length < 2048 || ATTACHMENT.test(xml) || xml.includes("[LC#")) return turn;
+    if (xml.length < minimum || ATTACHMENT.test(xml) || xml.includes("[LC#")) return turn;
     const re = /(<(tool_result(?:_[a-zA-Z0-9_]+)?)\b[^>]*\bstatus="success"[^>]*>\s*<content>)([\s\S]*?)(<\/content>\s*<\/\2>)/g;
     let out = "", last = 0, match;
     while ((match = re.exec(xml))) {
         const body = match[3];
-        if (body.length < 2048 || /<\/?(?:content|tool_result\w*)\b/i.test(body)) continue;
+        const keep = recovery !== null ? recovery(body.length) : 1536;
+        const head = recovery !== null ? Math.ceil(keep/2) : 1024, tail=keep-head;
+        if (body.length < minimum || (recovery !== null && body.length <= keep+120) || /<\/?(?:content|tool_result\w*)\b/i.test(body)) continue;
         if (plan.isToolFailure(body) || !policy.offload(body,excerpt(body,1024,512)+marker("0".repeat(16)))) continue;
         const id = await archive.save(chat,"tool",body);
-        const first = archive.boundary(body,1024), end = archive.boundary(body,body.length-512);
+        const first = archive.boundary(body,head), end = archive.boundary(body,body.length-tail);
         out += xml.slice(last,match.index) + match[1] + body.slice(0,first) +
             "\n" + marker(id) + "\n" + body.slice(end) + match[4];
         last = re.lastIndex;
@@ -66,6 +69,61 @@ async function modelSummary(question,round) {
     return "阶段摘要\n" + answer.text.trim();
 }
 
+// Recovery runs before the normal policy and never needs a model call.
+// Preserve turn boundaries and tool IDs. Only replace text verified on disk.
+async function recoverHistory(chat,h,window) {
+    const out=h.slice();
+    const counts=h.map(t=>tokens(t.content)+5);
+    const before=counts.reduce((sum,n)=>sum+n,0);
+    const target=Math.min(Math.floor(window*0.50),Math.floor(before*0.75));
+    let total=before, failed=0;
+    const candidates=[];
+    for (let i=0;i<h.length;i++) {
+        const t=h[i];
+        if (!/^(ASSISTANT|TOOL_RESULT)$/.test(t.kind) || t.content.length<512 ||
+            ATTACHMENT.test(t.content) || t.content.includes("[LC#") ||
+            /live_compact/.test(t.toolName || "") || /name=["']live_compact/.test(t.content)) continue;
+        if (t.kind==="ASSISTANT" && (plan.isToolFailure(t.content) || Object.keys(t.metadata||{}).length || /<\/?[a-z][^>]*>/i.test(t.content))) continue;
+        candidates.push(i);
+    }
+    // Largest savings first, older turns first for ties. Avoid thousands of
+    // archive operations for short turns when a single output dominates.
+    candidates.sort((a,b)=>counts[b]-counts[a] || a-b);
+    const eligible=candidates.reduce((sum,i)=>sum+counts[i],0);
+    const available=Math.max(0,target-(before-eligible)-120*candidates.length);
+    // Split the remaining window proportionally. Keep enough room for markers.
+    const share=Math.min(0.8,available/Math.max(1,eligible));
+    const keepSize=length=>Math.max(224,Math.min(24000,Math.floor(length*share)));
+    for (const i of candidates) {
+        if (total<=target) break;
+        const t=h[i];
+        try {
+            let next;
+            if (t.kind==="TOOL_RESULT") {
+                next=await compactTool(chat,t,{offload:()=>true},keepSize);
+            } else {
+                const keep=keepSize(t.content.length);
+                const id=await archive.save(chat,"assistant",t.content);
+                next={...t,content:excerpt(t.content,Math.floor(keep*0.35),Math.floor(keep*0.65))+"\n"+marker(id)};
+            }
+            const saved=counts[i]-tokens(next.content)-5;
+            if (saved>0) { out[i]=next; total-=saved; }
+        } catch (_) { failed++; }
+    }
+    const lcStatus=failed ? "部分归档失败，相关原文已保留" :
+        total===before ? "没有可安全缩短的长文本" : "已优化并校验本地归档";
+    if (total===before) return {lcStatus};
+    // Same normalization as the automatic path. Android optString on JSON null
+    // can produce the literal name "null". Never mutate the original turns.
+    return {preparedHistory:out.map(copyTurn),lcStatus};
+}
+
+function copyTurn(turn) {
+    const copy = {...turn};
+    if (copy.toolName === null) delete copy.toolName;
+    return copy;
+}
+
 async function processHistory(event,estimate) {
     try {
         const p = event.eventPayload, h = p.preparedHistory, chat = p.chatId;
@@ -86,6 +144,10 @@ async function processHistory(event,estimate) {
         }
         const state = session(chat,input,estimate,p.metadata);
         if (state.freeze) return null;
+        if (p.metadata?.lcManual === true && Number.isSafeInteger(p.metadata.lcWindow) &&
+            p.metadata.lcWindow >= 4096 && !/^\/lc-/.test(input)) {
+            return await recoverHistory(chat,h,state.window);
+        }
         const policy = analyze(h,state,estimate);
         const {users,tools,target,decision,authorized} = policy;
         const cutoff = users[users.length-3] || 0;
@@ -124,24 +186,39 @@ async function processHistory(event,estimate) {
         const budget = urgent ? Math.min(usual, Math.floor(total*0.8), Math.floor(state.window*0.55)) : usual;
         let called = false;
         const folded = new Map();
-        for (let i=0; i<users.length-3 && (total > budget || force); i++) {
+        // Rebuilding for a larger model must not expand already folded phases.
+        // No stored user prompt, stale position or index is trusted as phase identity.
+        const saved = p.metadata?.lcGuard && users.length > 3 ?
+            await archive.foldedKeys(chat) : new Set();
+        const additions = new Set();
+        const occurrences = new Map();
+        for (let i=0; i<users.length-3 && (saved.size || total > budget || force); i++) {
             const start = users[i]+1, end = users[i+1];
             const round = h.slice(start,end);
             if (!foldable(round)) continue;
             const size = out.slice(start,end).reduce((n,t) => n+t.content.length,0);
-            if (size < 800 || (!force && !urgent && !authorized.has(String(end-1)))) continue;
+            if (size < 800) continue;
+            const fresh = force || (total > budget && (urgent || authorized.has(String(end-1))));
+            if (!fresh && !saved.size) continue;
             const source = JSON.stringify(round);
-            const key = chat + ":" + archive.label("phase\n" + source);
+            const candidate = archive.label("phase\n" + source);
+            const pair = candidate + ":" + archive.label(h[start-1].content);
+            const occurrence = (occurrences.get(pair) || 0) + 1;
+            occurrences.set(pair,occurrence);
+            const phaseKey = pair + ":" + occurrence;
+            const reuse = saved.has(phaseKey) && await archive.matches(chat,candidate,"phase",source);
+            if (!fresh && !reuse) continue;
+            const key = chat + ":" + candidate;
             const cached = warmExcerpts.get(key);
             const local = cached?.source === source ? cached.value : localSummary(round);
             if (local.length+140>=size && !ai) continue;
-            const id = await archive.save(chat,"phase",source);
+            const id = reuse ? candidate : await archive.save(chat,"phase",source);
             if (p.metadata?.lcWarm && source.length <= 65536 && !cached) {
                 if (warmExcerpts.size >= 64) warmExcerpts.delete(warmExcerpts.keys().next().value);
                 warmExcerpts.set(key,{source,value:local});
             }
             const question = h[start-1].content;
-            const generate = ai && !estimate && !called ? async () => {
+            const generate = ai && (fresh || manualAI) && !estimate && !called ? async () => {
                 called = true;
                 return modelSummary(question,round);
             } : null;
@@ -149,11 +226,15 @@ async function processHistory(event,estimate) {
             const content = marker(id)+"\n"+summary;
             if (content.length >= size) continue;
             folded.set(start,{end,content});
+            if (!saved.has(phaseKey)) additions.add(phaseKey);
             total -= out.slice(start,end).reduce((n,t)=>n+tokens(t.content)+5,0)-tokens(content)-5;
             changed = true;
         }
+        if (p.metadata?.lcGuard && additions.size && !estimate) {
+            await archive.rememberFolds(chat,new Set([...saved,...additions]));
+        }
         if (!estimate) {
-            state.stats={mode:decision.mode,window:state.window,before:policy.total,after:total,
+            state.stats={preset:state.preset,mode:decision.mode,window:state.window,before:policy.total,after:total,
                 toolCuts:cuts,phases:folded.size,auto:state.auto};
         }
         const status = /^\/lc-status(?:\s|$)/i.test(input) ?
@@ -166,9 +247,7 @@ async function processHistory(event,estimate) {
                 result.push({kind:"ASSISTANT",content:block.content});
                 i = block.end;
             } else {
-                const copy = {...out[i++]};
-                if (copy.toolName === null) delete copy.toolName;
-                result.push(copy);
+                result.push(copyTurn(out[i++]));
             }
         }
         return {...status,preparedHistory:result};

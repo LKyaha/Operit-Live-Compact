@@ -7,12 +7,20 @@ const {label} = require("./archive.js");
 // Operit does not expose the provider tokenizer or its billing cache to a stock finalize hook.
 function tokens(s) {
     let units = 0;
-    for (let i=0;i<s.length;i++) units += s.charCodeAt(i)>127 ? 3 : 1;
-    return Math.ceil(units/4);
+    // Mirror Operit ChatUtils.estimateTokenCount (not the provider tokenizer).
+    for (let i=0;i<s.length;i++) {
+        const c = s.charCodeAt(i);
+        units += c >= 0x4e00 && c <= 0x9fff ? 6 : 1;
+    }
+    return Math.floor(units/4);
 }
 function session(chat,input,estimate,meta) {
     const old = sessions.get(chat) || {window:16384,freeze:false,auto:false};
-    const state = {...old};
+    const preset = ["paper-v1","experimental"].includes(meta?.lcPreset) ? meta.lcPreset : "latest";
+    const state = {...old,preset};
+    if (old.preset !== preset) {
+        for (const key of ["previous","lastKey","lastDecision","userCount","stats"]) delete state[key];
+    }
     const command = /^\/lc-(freeze|resume|auto|local|window)(?:\s+(\d+))?(?:\s|$)/i.exec(input);
     if (command) {
         const op=command[1].toLowerCase();
@@ -30,13 +38,13 @@ function session(chat,input,estimate,meta) {
 }
 function analyze(h,state,estimate) {
     const rates = penro.resolvePriceRates("",[1,1,1]);
-    const cfg = {preset:"latest",rates,usableWindow:state.window,readHardCapTokens:4096};
+    const cfg = {preset:state.preset,rates,usableWindow:state.window,readHardCapTokens:4096};
     const controller = new penro.PolicyController(cfg);
     // Reuse observed growth, without feeding UI estimates back as real steps.
     if (state.previous && state.previous.cfg.usableWindow===state.window) {
         const source=state.previous;
         Object.assign(controller,source);
-        controller.est=Object.assign(new penro.SessionEstimators("latest"),source.est);
+        controller.est=Object.assign(new penro.SessionEstimators(state.preset),source.est);
         for(const [k,v] of Object.entries(source.est)) if(Array.isArray(v)) controller.est[k]=v.slice();
     }
     const users=[],tools=[];

@@ -33,6 +33,64 @@ const h = [{kind:"SYSTEM",content:"rules"},user("first"),{kind:"TOOL_CALL",conte
 const payload={chatId:chat,stage:"before_send_to_model",functionType:"CHAT",rawInput:"now",preparedHistory:h};
 const invoke=(overrides={},fn=send)=>fn({eventName:payload.stage,eventPayload:{...payload,...overrides}});
 async function run(){
+    const policy = require("./policy.js");
+    for(const id of ["latest","paper-v1","experimental","latest","unknown"]) {
+        const expected = id==="unknown" ? "latest" : id;
+        const metadata = {lcPreset:id};
+        const preview = policy.session("switch","",true,metadata);
+        assert.equal(policy.analyze(h,preview,true).controller.settings.preset,expected);
+        const st = policy.session("switch","",false,metadata);
+        const ctrl = policy.analyze(h,st,false).controller;
+        assert.equal(ctrl.est.paper,expected==="paper-v1");
+        assert.equal(ctrl.est.experimental,expected==="experimental");
+        assert.equal(policy.analyze(h,st,true).controller.settings.preset,expected);
+        const result=await invoke({chatId:"presets",rawInput:"/lc-status",metadata});
+        assert(result.processedInput.includes('"preset":"'+expected+'"'));
+    }
+    // Exercise the same estimate hook as the manual menu, without a model.
+    {
+        const window=205000;
+        const history=[{kind:"SYSTEM",content:"rules"},user("constraints"),
+            {kind:"TOOL_CALL",content:"read"},result(xml("文".repeat(410000))),
+            answer("A".repeat(1100000)),user("continue")];
+        const event={preparedHistory:history,chatId:"recover",metadata:{lcManual:true,lcWindow:window}};
+        const tokenCount=rows=>rows.reduce((n,t)=>n+policy.tokens(t.content)+5,0);
+        const original=JSON.stringify(history);
+        const preview=await invoke(event,estimate);
+        const sent=await invoke(event);
+        assert.deepEqual(preview,sent);
+        assert.equal(JSON.stringify(history),original);
+        const recovered=sent.preparedHistory;
+        assert(tokenCount(history)>4*window && tokenCount(recovered)<window/2);
+        console.log("Manual recovery",tokenCount(history),"→",tokenCount(recovered),"window",window);
+        assert.equal(calls,0);
+        for(const i of [0,1,2,5]) assert.deepEqual(recovered[i],history[i]);
+        assert.deepEqual(recovered[3].metadata,history[3].metadata);
+        for(const i of [3,4]) {
+            const id=recovered[i].content.match(/LC#(\w+)/)[1];
+            const body=i===3 ? "文".repeat(410000) : history[i].content;
+            assert(await require("./archive.js").matches("recover",id,i===3?"tool":"assistant",body));
+        }
+        const absent=await invoke({...event,preparedHistory:[{...user("task"),toolName:null},{...answer("x".repeat(60000)),toolName:null}]},estimate);
+        assert(absent.preparedHistory.every(t=>t.toolName!==null),"null tool names must not become the literal string null");
+        const grouped=[user("task"),result(long.repeat(25)+fail)];
+        const mixed=(await invoke({...event,preparedHistory:grouped,metadata:{lcManual:true,lcWindow:16384}})).preparedHistory;
+        assert(mixed[1].content.endsWith(fail));
+        assert.equal(mixed[1].content.match(/\[LC#/g).length,25);
+        assert(tokenCount(mixed)<16384*0.85);
+        const locked=[user("文".repeat(200000)),answer("<image>"+"x".repeat(8000)),result(fail)];
+        assert(!(await invoke({...event,preparedHistory:locked})).preparedHistory);
+        assert.equal(await invoke({...event,rawInput:"/lc-full"}),null);
+        assert.equal(await invoke({...event,metadata:{lcManual:true,lcWindow:window,isSubTask:true}}),null);
+        const storage=Tools.Files.write;
+        try {
+            Tools.Files.write=async()=>({success:false});
+            assert(!(await invoke({...event,chatId:"disk_error"})).preparedHistory);
+        } finally { Tools.Files.write=storage; }
+        const plain=[user("task"),answer("a".repeat(80000))];
+        assert((await invoke({...event,preparedHistory:plain})).preparedHistory);
+        assert.equal(await invoke({...event,preparedHistory:plain,metadata:{lcWindow:window}}),null);
+    }
     const before=JSON.stringify(h), data=await invoke(), out=data.preparedHistory;
     assert.deepEqual(data,await invoke({},estimate));
     assert.equal(before,JSON.stringify(h));
@@ -97,6 +155,36 @@ async function run(){
     assert.equal(await invoke({...near,metadata:{...near.metadata,lcGuard:false}}),null);
     assert.equal(await invoke({...near,rawInput:"/lc-full"}),null);
     assert.equal(calls,1);
+    // A wider model must not automatically restore previously folded text.
+    const windows = Array.from({length:34},(_,i)=>[user("u"+i),answer("x".repeat(60000)+i)]).flat();
+    const switchBase = {chatId:"switch",preparedHistory:windows,metadata:{lcWindow:205000,lcGuard:true}};
+    const small = await invoke(switchBase);
+    const big = {...switchBase,metadata:{lcWindow:1048576,lcGuard:true}};
+    const units = turns=>turns.reduce((n,t)=>n+require("./policy.js").tokens(t.content),0);
+    assert.equal(units(windows),510000);
+    assert(units(small.preparedHistory)<115000);
+    assert.deepEqual(await invoke(big,estimate),small);
+    assert.deepEqual(await invoke(big),small);
+    assert.equal(await invoke({...big,rawInput:"/lc-full"}),null);
+    assert.equal(await invoke({...big,chatId:"other"}),null);
+    assert.equal(await invoke({...big,metadata:{...big.metadata,lcGuard:false}}),null);
+    const edited = windows.slice();
+    edited[1] = answer("changed".repeat(5000));
+    const view = (await invoke({...big,preparedHistory:edited})).preparedHistory;
+    // The economic policy may independently fold an edit. It must use the new source.
+    if (view[1].content.includes("[LC#")) {
+        const editedId=view[1].content.match(/LC#(\w+)/)[1];
+        assert.notEqual(editedId,small.preparedHistory[1].content.match(/LC#(\w+)/)[1]);
+        assert(await require("./archive.js").matches("switch",editedId,"phase",JSON.stringify([edited[1]])));
+        assert(view[1].content.includes("changed"));
+    } else assert.deepEqual(view[1],edited[1]);
+    assert.deepEqual(view.slice(-6),windows.slice(-6));
+    assert.equal(units([answer("中".repeat(120000))]),180000);
+    const previousRead = Tools.Files.read;
+    Tools.Files.read=async file=>file.endsWith("folded-v1.json")?previousRead(file):{content:"{}"};
+    assert.equal(await invoke(big),null);
+    Tools.Files.read=previousRead;
+    console.log("Model switch",units(small.preparedHistory),units((await invoke(big)).preparedHistory));
     const auto={...base,chatId:"auto",rawInput:"/lc-auto"};
     assert((await invoke(auto)).preparedHistory[1].content.includes("模型阶段摘要"));
     assert.equal(calls,2);
