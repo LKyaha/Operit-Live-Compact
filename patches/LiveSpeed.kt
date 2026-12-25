@@ -10,10 +10,11 @@ internal class LiveSpeed private constructor(
     data class Rates(val serial: Long, val p: Double? = null, val d: Double? = null,
         val sourceP: String = "等待数据", val sourceD: String = "等待数据")
     data class Entry(val number: Long, val continuation: Boolean, val rates: Rates, val waitMs: Long?)
-    data class Stats(val count: Long = 0, val sumP: Double = 0.0, val nP: Long = 0,
-        val sumD: Double = 0.0, val nD: Long = 0, val recent: List<Entry> = emptyList()) {
-        val meanP get() = if (nP > 0) sumP/nP else null
-        val meanD get() = if (nD > 0) sumD/nD else null
+    data class Stats(val count: Long = 0, val recent: List<Entry> = emptyList()) {
+        private fun mean(values: List<Double>) = values.takeIf { it.isNotEmpty() }?.average()
+        val meanP get() = mean(recent.mapNotNull { it.rates.p })
+        val meanD get() = mean(recent.mapNotNull { it.rates.d })
+        val ttft get() = recent.firstOrNull()?.waitMs
     }
     companion object {
         val history = MutableStateFlow<Map<String, Stats>>(emptyMap())
@@ -22,10 +23,7 @@ internal class LiveSpeed private constructor(
             val h = history.value[chat] ?: Stats()
             if (h.recent.firstOrNull()?.rates?.serial == id) return
             val next = Entry(h.count + 1, continuation, r, waitMs)
-            history.value = history.value + (chat to Stats(next.number,
-                h.sumP + (r.p ?: 0.0), h.nP + (if (r.p == null) 0 else 1),
-                h.sumD + (r.d ?: 0.0), h.nD + (if (r.d == null) 0 else 1),
-                listOf(next) + h.recent.take(4)))
+            history.value = history.value + (chat to Stats(next.number, listOf(next) + h.recent.take(4)))
         }
         val rates = MutableStateFlow<Map<String, Rates>>(emptyMap())
         private var serialNumber = 0L
@@ -64,7 +62,47 @@ internal class LiveSpeed private constructor(
     private var units = 0L
     private var serverP: Double? = null
     private var serverD: Double? = null
-    private var serverLong = false
+    private var usageP: Double? = null
+    private var usageD: Double? = null
+    private var usageWaitMs: Long? = null
+    private var usageTokens: Long? = null
+
+    private var measuredInput: Long? = null
+    private var packetStart = -1L
+    private var packetEnd = -1L
+    private var packets = 0L
+    private val arrivals = java.util.ArrayDeque<Pair<Long,Long>>()
+
+    // Count content-bearing SSE events before UI markup and batching. Tokens from
+    // the final usage event replace this provisional rate, even for buffered streams.
+    @Synchronized fun packet() {
+        if (finished || !streaming) return
+        val t = now()
+        if (packetStart < 0) packetStart = t
+        packetEnd = t
+        packets++
+        arrivals.addLast(t to packets)
+        while (arrivals.size > 1 && (arrivals.first.first < t - 5000 || arrivals.size > 65536)) arrivals.removeFirst()
+        if (shown < 0 || t - shown >= 250) {
+            shown = t
+            publish()
+        }
+    }
+
+    @Synchronized fun requestSent() {
+        if (!finished && first < 0 && packetStart < 0) begin = now()
+    }
+    @Synchronized fun usage(p: Double, d: Double, seconds: Double, tokens: Long, duration: Double,
+                            prompt: Long = -1, cached: Long = -1) {
+        if (finished) return
+        if (prompt >= 0 && cached in 0L..prompt) measuredInput = prompt - cached
+        if (p.isFinite() && p > 0) usageP = p
+        if (tokens > 0) usageTokens = tokens
+        if (d.isFinite() && d > 0) usageD = d
+        else if (tokens > 0 && duration.isFinite() && duration > 0) usageD = tokens / duration
+        if (seconds.isFinite() && seconds >= 0) usageWaitMs = (seconds * 1000 + 0.5).toLong()
+        publish()
+    }
     // Some servers stream cumulative counts and elapsed milliseconds. Only
     // use a five-second label if we actually have the matching interval.
     private class Progress {
@@ -119,9 +157,18 @@ internal class LiveSpeed private constructor(
         units = 0L
         serverP = null
         serverD = null
+        usageP = null
+        usageD = null
+        usageWaitMs = null
+        usageTokens = null
+        measuredInput = null
         promptProgress = Progress()
         decodeProgress = Progress()
         samples.clear()
+        packetStart = -1L
+        packetEnd = -1L
+        packets = 0L
+        arrivals.clear()
         put(chat, Rates(serial))
     }
     @Synchronized fun input(input: Long, cached: Long) {
@@ -135,53 +182,64 @@ internal class LiveSpeed private constructor(
         if (p.isFinite() && p > 0) serverP = p
         if (d.isFinite() && d > 0) {
             serverD = d
-            serverLong = !dMs.isFinite() || dMs > 5000 || dMs <= 0
         }
-        if (first < 0) publish(0)
+        if (first < 0) publish()
     }
     @Synchronized fun chunk(text: String) {
         if (finished) return
-        if (!streaming || text.isEmpty()) return
+        if (!streaming || text.isEmpty() || packetStart >= 0) return
         val t = now()
         if (first < 0) first = t
         last = t
-        // Same weights as ChatUtils, without rounding each short chunk to zero.
-        units += text.length.toLong() + 5L * text.count { it.code in 0x4E00..0x9FFF }
+        // Quarter-token units, only used until measured usage arrives.
+        units += text.length.toLong() + 2L * text.count { it.code in 0x4E00..0x9FFF }
         if (samples.peekLast()?.first == t) samples.removeLast()
         samples.addLast(t to units)
         while (samples.size > 1 && samples.first.first < t - 5000) samples.removeFirst()
         if (shown < 0 || t - shown >= 250) {
             shown = t
-            publish(0)
+            publish()
         }
     }
     @Synchronized fun finish(input: Long, cached: Long, output: Long) {
         if (finished) return
         input(input,cached)
         finished = true
-        publish(output)
-        complete(chat, serial, continuation, (first - begin).takeIf { first >= 0 && it >= 0 })
+        publish()
+        val start = if (packetStart >= 0) packetStart else first
+        complete(chat, serial, continuation, (start - begin).takeIf { start >= 0 && it >= 0 } ?: usageWaitMs)
     }
-    private fun publish(output: Long) {
-        val ttft = first - begin
-        val p = promptProgress.speed ?: serverP ?: if (first >= 0 && ttft > 0 && uncached > 0) uncached * 1000.0 / ttft else null
+    private fun publish() {
+        val start = if (packetStart >= 0) packetStart else first
+        val ttft = start - begin
+        val prefill = measuredInput ?: uncached
+        val p = usageP ?: promptProgress.speed ?: serverP ?: if (start >= 0 && ttft > 0 && prefill > 0) prefill * 1000.0 / ttft else null
         val base = samples.peekFirst()
         val span = last - (base?.first ?: last)
-        val scale = if (output > 0 && units > 0) output.toDouble()/units else 0.25
+        val scale = 0.25
         val rolling = if (base != null && span >= 100 && units > base.second)
             (units-base.second)*scale*1000.0/span else null
-        val useServer = serverD != null && (!serverLong || rolling == null)
-        val d = decodeProgress.speed ?: if (useServer) serverD else rolling
+        val elapsed = if (packetStart >= 0) packetEnd - packetStart else last - first
+        val live = arrivals.peekFirst()?.let { (time, count) ->
+            if (packetEnd - time >= 250) (packets - count)*1000.0 / (packetEnd-time) else null
+        }
+        val measured = usageTokens?.takeIf { it > 1 && elapsed >= 100 }?.let { (it - 1) * 1000.0 / elapsed }
+        val useServer = usageD != null || serverD != null
+        val d = usageD ?: decodeProgress.speed ?: serverD ?: measured ?: live ?: rolling
         put(chat, Rates(serial, p, d,
             when {
+                usageP != null -> "服务端整段均速"
                 promptProgress.speed != null -> if (promptProgress.estimated) "估算 · 最近 5 秒插值" else "服务端最近 5 秒"
                 serverP != null -> "服务端整段均速"
                 p != null -> "估算 · 未缓存输入 ÷ 首段等待，含网络和排队"
                 else -> "暂无预填充计时"
             },
             when {
+                usageD != null -> "服务端整段均速"
                 decodeProgress.speed != null -> if (decodeProgress.estimated) "估算 · 最近 5 秒插值" else "服务端最近 5 秒"
                 useServer -> "服务端整段均速"
+                measured != null -> "服务端计数"
+                live != null -> "流式接收"
                 d != null -> "估算 · 最近 " + (span/1000.0) + " 秒接收均速"
                 else -> "暂无连续输出计时"
             }))

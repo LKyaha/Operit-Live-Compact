@@ -182,6 +182,7 @@ jobs:
           git apply _lc/patches/operit-v1.12.2-manual.patch
           git apply _lc/patches/operit-v1.12.2-grep.patch
           git apply _lc/patches/operit-v1.12.2-speed.patch
+          git apply _lc/patches/operit-v1.12.2-lc.patch
           git -C terminal apply "$GITHUB_WORKSPACE/_lc/patches/terminal-e464668-setup.patch"
           git apply _lc/patches/operit-v1.12.2-runner.patch
           cp app/src/main/assets/packages/code_runner.js examples/code_runner.js

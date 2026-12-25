@@ -28,7 +28,22 @@ def edit(file, replacements):
 
 def patch_sources():
     manager = KOTLIN / "data/preferences/CharacterCardManager.kt"
-    seed = '''        internal fun seedCodeAssistant(context: Context, prefs: MutablePreferences) {
+    seed = '''        internal fun seedCompactAccess(prefs: MutablePreferences) {
+            val codec = Json { ignoreUnknownKeys = true }
+            for (id in prefs[CHARACTER_CARD_LIST].orEmpty() + DEFAULT_CHARACTER_CARD_ID) {
+                val key = stringPreferencesKey("character_card_${id}_tool_access_config_json")
+                val raw = prefs[key] ?: continue
+                val card = runCatching { codec.decodeFromString<CharacterCardToolAccessConfig>(raw) }
+                    .getOrNull() ?: continue
+                if (!card.enabled) continue
+                prefs[key] = codec.encodeToString(card.copy(
+                    allowedBuiltinTools = (card.allowedBuiltinTools + "use_package").distinct(),
+                    allowedPackages = (card.allowedPackages + "live_compact").distinct()
+                ))
+            }
+        }
+
+        internal fun seedCodeAssistant(context: Context, prefs: MutablePreferences) {
             val ids = prefs[CHARACTER_CARD_LIST].orEmpty()
             val id = "ea52084b-c162-4996-a83b-0078c67ef490"
             if (id in ids) return
@@ -53,13 +68,13 @@ def patch_sources():
 
 '''.replace("PACKAGE_LIST", ", ".join(map(json.dumps, PACKAGES)))
     edit(manager, [
-        ("currentVersion = 1,", "currentVersion = 2,"),
+        ("currentVersion = 1,", "currentVersion = 3,"),
         ("            else -> missingPreferencesSchemaMigration(version)",
-         "            1 -> CharacterCardManager.seedCodeAssistant(context, preferences)\n            else -> missingPreferencesSchemaMigration(version)"),
+         "            1 -> CharacterCardManager.seedCodeAssistant(context, preferences)\n            2 -> CharacterCardManager.seedCompactAccess(preferences)\n            else -> missingPreferencesSchemaMigration(version)"),
         ("        internal fun setupDefaultCharacterCard(", seed + "        internal fun setupDefaultCharacterCard(")
     ])
     # Follow-global cards see enabled packages. Newly customized cards start with recall.
-    # A serialized empty list still means the user explicitly deselected these options.
+    # Migrate saved custom lists once. Later edits remain user-controlled.
     edit(KOTLIN / "data/model/CharacterCard.kt", [
         ("val allowedBuiltinTools: List<String> = emptyList()", 'val allowedBuiltinTools: List<String> = listOf("use_package")'),
         ("val allowedPackages: List<String> = emptyList()", 'val allowedPackages: List<String> = listOf("live_compact")')
@@ -68,11 +83,13 @@ def patch_sources():
     seed_packages = '''    private fun initializeCodeAssistantPackages() {
         val prefs = context.getSharedPreferences(PACKAGE_PREFS, Context.MODE_PRIVATE)
         val marker = "live_compact_clone_seed_v1"
-        if (prefs.getBoolean(marker, false)) return
+        val seeded = prefs.getBoolean(marker, false)
+        val compactMarker = "lc_default_packages_v2"
+        if (seeded && prefs.getBoolean(compactMarker, false)) return
         val names = decodeEnabledPackageNamesFromPrefs().toMutableSet()
         val states = decodeToolPkgSubpackageStatesFromPrefs().toMutableMap()
         val disabled = getDisabledPackagesInternal().toSet()
-        val wanted = listOf(PACKAGE_LIST)
+        val wanted = if (seeded) listOf("live_compact") else listOf(PACKAGE_LIST)
         val parents = mapOf(PARENT_MAP)
         for (name in wanted) {
             val parent = parents[name]
@@ -85,6 +102,7 @@ def patch_sources():
             names.add(name)
         }
         prefs.edit()
+            .putBoolean(compactMarker, "live_compact" in names && "local.operit.livecompact" in names)
             .putString(ENABLED_PACKAGES_KEY, Json.encodeToString(names.toList()))
             .putString(TOOLPKG_SUBPACKAGE_STATES_KEY, Json.encodeToString(states.toMap()))
             .putBoolean(marker, true)

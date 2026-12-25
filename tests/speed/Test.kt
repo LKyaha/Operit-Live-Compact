@@ -36,10 +36,10 @@ fun main()=runBlocking {
     check(measured.p==240.0 && measured.d==24.0)
     println(measured)
     val stats=LiveSpeed.history.value.getValue("a")
-    check(stats.count==3L && stats.nP==2L && stats.nD==2L && stats.meanP==320.0 && stats.meanD==22.0)
+    check(stats.count==3L && stats.meanP==320.0 && stats.meanD==22.0)
     repeat(8){ LiveSpeed.start("a",false,true){t}!!.finish(0,0,0) }
     val history=LiveSpeed.history.value.getValue("a")
-    check(history.count==11L && history.recent.size==5 && history.recent.all{it.continuation} && history.meanP==320.0)
+    check(history.count==11L && history.recent.size==5 && history.recent.all{it.continuation} && history.meanP==null && history.meanD==null)
     check(LiveSpeed.history.value.getValue("b").count==2L)
     // Stopping a second time must not rewrite the visible result.
     val stable=LiveSpeed.start("completed",true){t}!!
@@ -60,5 +60,54 @@ fun main()=runBlocking {
     println("Irregular: $ir")
     check(LiveSpeed.rates.value.getValue("completed")==snapshot)
     check(ir.p==200.0 && ir.d==20.0)
+    val om=LiveSpeed.start("om",true){t}!!
+    t+=500; om.chunk("中")
+    repeat(100){t+=100;om.chunk("中文中文")}
+    om.usage(2300.0,30.0,0.41,300,10.0)
+    om.finish(2500,0,600)
+    check(LiveSpeed.history.value.getValue("om").let { it.ttft==500L && it.meanP==2300.0 && it.meanD==30.0 })
+    for(i in 1..5) {
+        val req=LiveSpeed.start("om",true){t}!!
+        req.usage(i*100.0,0.0,i/10.0,i*10L,1.0)
+        req.finish(0,0,0)
+    }
+    check(LiveSpeed.history.value.getValue("om").let { it.ttft==500L && it.meanP==300.0 && it.meanD==30.0 })
+    val plain=LiveSpeed.start("plain",true){t}!!
+    plain.chunk("开"); t+=2000; plain.chunk("结束")
+    plain.usage(0.0,0.0,Double.NaN,61,0.0)
+    plain.finish(0,0,122)
+    check(LiveSpeed.rates.value.getValue("plain").d==30.0)
+    // Phone through Magpie. Deliberately feed a doubled app counter and batched UI.
+    for ((tokens, wait, span) in listOf(Triple(480,240,2370), Triple(1024,410,5690), Triple(2048,620,10390))) {
+        val id="magpie$tokens"
+        val m=LiveSpeed.start(id,true){t}!!
+        t+=wait
+        m.packet()
+        val start=t
+        for (i in 1..100) {
+            t=start+i*span/100
+            m.packet()
+            m.chunk("应用层包装")
+        }
+        check(LiveSpeed.rates.value.getValue(id).d!=null)
+        m.usage(Double.NaN,Double.NaN,Double.NaN,tokens.toLong(),Double.NaN)
+        m.finish(1000,0,tokens*2L)
+        val record=LiveSpeed.history.value.getValue(id)
+        check(record.ttft==wait.toLong())
+        check(record.meanD==(tokens-1)*1000.0/span)
+        val engine=mapOf(480 to 199.66,1024 to 176.39,2048 to 194.77).getValue(tokens)
+        check(kotlin.math.abs(record.meanD!!/engine-1)<0.02)
+    }
+    val cached=LiveSpeed.start("cached",true){t}!!
+    t+=1370
+    cached.requestSent()
+    t+=182
+    cached.packet()
+    t+=4703
+    cached.packet()
+    cached.usage(Double.NaN,Double.NaN,Double.NaN,768,Double.NaN,4143,4128)
+    cached.finish(4143,0,768)
+    val cStats=LiveSpeed.history.value.getValue("cached")
+    check(cStats.ttft==182L && cStats.meanP==15000.0/182)
     println("OK")
 }
