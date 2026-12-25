@@ -53,7 +53,7 @@
 +            val rates = allRates[lcChat.orEmpty()]
 +            val nativeBusy by actualViewModel.isSummarizing.collectAsState()
 +            val nativeEnabled by actualViewModel.enableSummary.collectAsState()
-+            Column(horizontalAlignment = Alignment.End) {
++            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
 +                SpeedLine("P", rates?.p, rates?.sourceP)
 +                SpeedLine("D", rates?.d, rates?.sourceD)
 +            }
@@ -140,7 +140,7 @@
 +
 +@Composable
 +private fun SpeedLine(label: String, value: Double?, source: String?) {
-+    Text("$label ${speedText(value, source, compact = true)}", fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
++    Text("${label}:${speedText(value, source, compact = true)}", modifier = Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { 53.sp.toDp() }), fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1,
 +        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
 +        color = MaterialTheme.colorScheme.onSurfaceVariant)
  }

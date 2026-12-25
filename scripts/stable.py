@@ -24,9 +24,14 @@ def configure(run):
             signingConfig = null'''),
         ('"app_name", "Operit Clone"', '"app_name", "Operit LC"')
     ])
+    # The main activity label can override the application label on the launcher.
+    activity = 'android:name=".ui.main.MainActivity"\n            android:exported="true"\n            android:label='
+    edit(Path("app/src/main/AndroidManifest.xml"), [
+        (activity + '"@string/app_name"', activity + '"@string/lc_launcher_name"')
+    ])
     # v1.12.2 ships this string only in localized resources. Keep lintVital enabled.
     edit(Path("app/src/main/res/values/strings.xml"), [
-        ("</resources>", '    <string name="follow_chat_model_for_all_functions">所有功能跟随当前聊天模型</string>\n</resources>')
+        ("</resources>", '    <string name="lc_launcher_name">Operit LC</string>\n    <string name="follow_chat_model_for_all_functions">所有功能跟随当前聊天模型</string>\n</resources>')
     ])
     print(PACKAGE, code)
 
