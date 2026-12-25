@@ -13,14 +13,14 @@
 - 回合预压缩和发送保护默认开启。普通 CHAT 完成时，取本次输入估算与服务报告输入的较大值，加输出用量。达到当前配置窗口 70% 时预处理旧阶段、校验归档，并给下次请求标记高占用。最多在插件运行时缓存 64 个小阶段的本地摘录，原文相同才复用。此步骤不改聊天记录，不额外调用模型。预压缩数字仅代表候选文本变化。发送与工具续发前按宿主估算检查最终请求，达到 85% 会暂停并给出处理建议。/lc-full 仍受发送保护。窗口小于 4096、子任务、停用插件或关闭此保护时跳过。无法保证所有图片和工具开销都被准确估算。
 - 可选的近期工具结果裁剪默认关闭。文本估算达到配置窗口 70% 时，近期至少 8192 个 UTF-16 单元的成功文本工具结果也可参与归档裁剪。仍执行收益和安全检查。需要细节时用 live_compact 回查。
 - 建议保留自带总结，长文档可先试 0.65 的总结阈值。超出模型窗口时先减少附件、缩短历史或新开会话。OpenAIProvider 遇到明确的 context_length_exceeded 会停止重复发送。
-- 运行环境仍手动配置。调试签名变化会导致无法覆盖旧分身，请先导出并核实重要数据，保留旧版直到可安全迁移。
+- 运行环境仍手动配置。旧版 Operit Clone 采用临时签名，无法原地升级到 Operit LC。请保留旧分身，导出并核实重要数据后再决定是否卸载。
 
 ## Android 分身版
 
 [查看 Clone 自动构建和 APK 下载](https://github.com/LKyaha/Operit-Live-Compact/actions/workflows/clone.yml) · [角色卡预设](scripts/clone.py) · [续发补丁](patches/operit-v1.12.2-continuation.patch)
 
-1. 登录 GitHub，打开成功的构建，在 Artifacts 下载 Operit-Live-Compact-Clone，解压并核对 SHA256SUMS。安装其中的 APK，支持 Android 8.0 及以上的 arm64-v8a 设备。
-2. 打开 **Operit Clone**，在分身中配置自己的模型。包名为 `com.ai.assistance.operit.clone`，可与官方版并存，数据独立。已内置插件，不用再导入同名包。
+1. 登录 GitHub，打开成功的构建，在 Artifacts 下载 **Operit-LC-signed**（请忽略 unsigned 中间产物），解压并核对 SHA256SUMS。安装其中的 APK，支持 Android 8.0 及以上的 arm64-v8a 设备。
+2. 打开 **Operit LC**，在分身中配置自己的模型。包名为 `com.ai.assistance.operit.livecompact`，可与官方版并存，数据独立。已内置插件，不用再导入同名包。
 3. 在角色卡中选「代码助手」。它不会替换默认角色。预设全选该版本设置页可管理的内建工具，另选下列 15 个包。工具仍受全局开关、权限、模型配置与包自身依赖约束。
 
 ```text
@@ -31,7 +31,13 @@ plan_mode_tools  system_tools  various_search  workflow  live_compact
 
 Live Compact 以 ToolPkg 主包挂接发送流程。所有跟随全局设置的角色默认可用回查子包。新建自定义工具白名单时，默认勾选 use_package 和 live_compact，可以手动取消。已有显式保存的白名单不强制改写。取消角色的回查权限不等于停止压缩或明文归档。代码助手依赖的包在分身首次初始化时也会全局启用，因此其他跟随全局配置的角色也可能看到这些包。请按需要限制角色权限。
 
-[构建流程](.github/workflows/clone.yml) 固定使用 [Operit v1.12.2 源码](https://github.com/AAswordman/Operit/tree/dbf71916fae9750cfdc9f9a774f5a0fee56633fb)，与商店版本后缀的对应关系未经实机确认。修改插件、宿主补丁、预设或构建配置并推送到 main 时自动执行，也可手动运行。使用上游 Clone 变体和临时调试签名，构建间签名可能不同，不能保证覆盖升级。请勿在未备份的情况下卸载已有分身。构建产物保留 30 天。可在对应提交下运行 `python3 scripts/verify-apk.py <APK路径>` 静态检查包和 DEX 标记，签名另用 Android SDK 的 apksigner 验证。上游 [LGPL-3.0 许可证](https://github.com/AAswordman/Operit/blob/v1.12.2/LICENSE) 与第三方组件许可继续适用。
+[构建流程](.github/workflows/clone.yml) 固定使用 [Operit v1.12.2 源码](https://github.com/AAswordman/Operit/tree/dbf71916fae9750cfdc9f9a774f5a0fee56633fb)，与商店版本后缀的对应关系未经实机确认。修改插件、宿主补丁、预设或构建配置并推送到 main 时自动执行，也可手动运行。固定签名从 Operit LC 开始生效。以后安装同签名、更高版本号的 Operit LC 即可覆盖更新。构建产物保留 30 天。可在对应提交下运行 `python3 scripts/verify-apk.py <APK路径>` 静态检查包和 DEX 标记，签名另用 Android SDK 的 apksigner 验证。上游 [LGPL-3.0 许可证](https://github.com/AAswordman/Operit/blob/v1.12.2/LICENSE) 与第三方组件许可继续适用。
+
+### 固定签名与升级
+
+Android 版本号为 100000 加 clone.yml 的运行序号。更新应发起新运行，重跑同一次运行不会增加版本号。请保留工作流名称和版本序列。签名任务在独立 runner 中运行，只允许主仓库 main 分支使用 android-signing 环境。密钥缺失、证书不符、包名或版本号不符时，不发布安装包。私钥不随源码分发。自行构建请使用自己的密钥和独立的应用 ID。
+
+正式签名证书 SHA-256 为 `f329549b02f01004b457ebb995f39e26456c6aa21bf726b8257254b0af936750`。可用 Android SDK 的 `apksigner verify --print-certs Operit-LC.apk` 核对。每个 APK 本身的文件哈希会随版本变化。
 
 ## 保留原版应用单独使用插件
 

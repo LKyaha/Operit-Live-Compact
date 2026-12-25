@@ -14,7 +14,7 @@ on:
       - 'manifest.json'
       - 'build.sh'
 concurrency:
-  group: operit-clone
+  group: operit-lc-release
   cancel-in-progress: true
 permissions:
   contents: read
@@ -204,6 +204,67 @@ jobs:
           name: Operit-LC-unsigned
           path: |
             Operit-LC.unsigned
+            SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign and verify Operit LC
+    needs: build
+    if: github.repository == 'LKyaha/Operit-Live-Compact' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-signing
+    steps:
+      # Separate runner, no checkout or execution of upstream build scripts.
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: Operit-LC-unsigned
+      - name: Check payload and alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$sdk/apksigner"
+          sha256sum -c SHA256SUMS
+          "$sdk/zipalign" -P 16 -f 4 Operit-LC.unsigned aligned.apk
+          "$sdk/aapt" dump badging aligned.apk > "$RUNNER_TEMP/badging"
+          grep -F "package: name='com.ai.assistance.operit.livecompact' versionCode='$((100000 + GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/badging"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+      - name: Sign with the persistent Operit LC key
+        shell: bash
+        env:
+          LC_SIGNING_P12: ${{ secrets.LC_SIGNING_P12 }}
+          LC_STORE_PASSWORD: ${{ secrets.LC_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${LC_SIGNING_P12:?missing signing keystore}" "${LC_STORE_PASSWORD:?missing signing password}"
+          key=$(mktemp "$RUNNER_TEMP/operit-key-XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf %s "$LC_SIGNING_P12" | base64 --decode > "$key"
+          unset LC_SIGNING_P12
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$key" --ks-type PKCS12 --ks-key-alias operit-lc \
+            --ks-pass env:LC_STORE_PASSWORD --v4-signing-enabled false \
+            --out Operit-LC.apk aligned.apk
+      - name: Require the original certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          "$sdk/apksigner" verify --verbose --print-certs Operit-LC.apk > "$RUNNER_TEMP/certs"
+          grep -Fx "Number of signers: 1" "$RUNNER_TEMP/certs"
+          grep -Fx "Signer #1 certificate SHA-256 digest: f329549b02f01004b457ebb995f39e26456c6aa21bf726b8257254b0af936750" "$RUNNER_TEMP/certs"
+          "$sdk/zipalign" -c -P 16 4 Operit-LC.apk
+          sha256sum Operit-LC.apk > SHA256SUMS
+      - name: Publish verified APK
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Operit-LC-signed
+          path: |
+            Operit-LC.apk
             SHA256SUMS
           compression-level: 0
           if-no-files-found: error
