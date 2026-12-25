@@ -1,6 +1,8 @@
 "use strict";
 const archive = require("./archive.js");
 const {session,analyze,tokens,plan} = require("./policy.js");
+// Only reuse local excerpts after archive.save has verified the exact source.
+const warmExcerpts = new Map();
 const PROTECTED = /<meta\b[^>]*(?:gemini:thought_signature|openai:responses_|thinking_signature)|redacted_thinking/i;
 const ATTACHMENT = /<(?:image|audio|video|attachment|meta)\b/i;
 
@@ -90,6 +92,8 @@ async function processHistory(event,estimate) {
         const out = h.slice();
         let changed = false, total=policy.total, cuts=0;
         // Keep the two most recent tool result slots in every protected user turn.
+        const urgent = p.metadata?.lcGuard === true && Number.isSafeInteger(p.metadata.lcWindow) &&
+            p.metadata.lcWindow >= 4096 && (p.metadata.lcHot === true || total >= state.window * 0.70);
         const pressure = p.metadata?.lcPressure === true && Number.isSafeInteger(p.metadata.lcWindow) &&
             p.metadata.lcWindow >= 4096 && total >= 0.70 * state.window;
         const eligible = new Set();
@@ -116,7 +120,8 @@ async function processHistory(event,estimate) {
         const force = manualAI || /^\/lc-fold(?:\s|$)/i.test(input);
         const ai = manualAI || (state.auto && !p.metadata?.lcContinuation);
         const economic = decision.shouldNotify && decision.mode !== "fold" && !decision.urgent;
-        const budget = economic ? Math.min(target,Math.floor(total*0.8)) : target;
+        const usual = economic ? Math.min(target, Math.floor(total*0.8)) : target;
+        const budget = urgent ? Math.min(usual, Math.floor(total*0.8), Math.floor(state.window*0.55)) : usual;
         let called = false;
         const folded = new Map();
         for (let i=0; i<users.length-3 && (total > budget || force); i++) {
@@ -124,10 +129,17 @@ async function processHistory(event,estimate) {
             const round = h.slice(start,end);
             if (!foldable(round)) continue;
             const size = out.slice(start,end).reduce((n,t) => n+t.content.length,0);
-            if (size < 800 || (!force && !authorized.has(String(end-1)))) continue;
-            const local = localSummary(round);
+            if (size < 800 || (!force && !urgent && !authorized.has(String(end-1)))) continue;
+            const source = JSON.stringify(round);
+            const key = chat + ":" + archive.label("phase\n" + source);
+            const cached = warmExcerpts.get(key);
+            const local = cached?.source === source ? cached.value : localSummary(round);
             if (local.length+140>=size && !ai) continue;
-            const id = await archive.save(chat,"phase",JSON.stringify(round));
+            const id = await archive.save(chat,"phase",source);
+            if (p.metadata?.lcWarm && source.length <= 65536 && !cached) {
+                if (warmExcerpts.size >= 64) warmExcerpts.delete(warmExcerpts.keys().next().value);
+                warmExcerpts.set(key,{source,value:local});
+            }
             const question = h[start-1].content;
             const generate = ai && !estimate && !called ? async () => {
                 called = true;

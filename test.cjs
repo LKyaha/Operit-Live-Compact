@@ -89,6 +89,14 @@ async function run(){
     const noPressure=await invoke({...longChat,chatId:"large",rawInput:"/lc-window 131072"});
     assert.equal(noPressure,null);
     assert.equal(await invoke({...longChat,chatId:"large"}),null);
+    const near = {...longChat,chatId:"near",metadata:{lcWindow:131072,lcHot:true,lcGuard:true}};
+    const warm = await invoke({...near,metadata:{...near.metadata,lcWarm:true,lcContinuation:true}});
+    assert(size(warm.preparedHistory) < size(many));
+    assert.deepEqual(warm.preparedHistory.slice(-6),many.slice(-6));
+    assert.deepEqual(await invoke(near),warm);
+    assert.equal(await invoke({...near,metadata:{...near.metadata,lcGuard:false}}),null);
+    assert.equal(await invoke({...near,rawInput:"/lc-full"}),null);
+    assert.equal(calls,1);
     const auto={...base,chatId:"auto",rawInput:"/lc-auto"};
     assert((await invoke(auto)).preparedHistory[1].content.includes("模型阶段摘要"));
     assert.equal(calls,2);

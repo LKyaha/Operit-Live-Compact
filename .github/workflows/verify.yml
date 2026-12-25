@@ -23,7 +23,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: operit-live-compact
-          path: Operit-Live-Compact-0.4.0.toolpkg
+          path: Operit-Live-Compact-0.4.1.toolpkg
       - name: Flag upstream drift for review
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: node scripts/vendor.cjs check
