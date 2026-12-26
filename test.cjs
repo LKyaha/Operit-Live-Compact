@@ -22,7 +22,13 @@ global.Tools={Files:{
     calls++; assert.equal(o.functionType,"SUMMARY");
     return {text:"模型阶段摘要",finishReason:"stop"};
 }}};
-require("./main.js").registerToolPkg();
+const entry = require("./main.js");
+entry.registerToolPkg();
+// Android resolves registered callbacks by exported function identity.
+for (const fn of [send,estimate,nativeSummary]) {
+    assert.equal(typeof fn,"function");
+    assert(Object.values(entry).includes(fn), "unexported Android hook: "+fn.name);
+}
 const tool = require("./recall.js").context;
 const user = content=>({kind:"USER",content});
 const result = content=>({kind:"TOOL_RESULT",toolName:"read",metadata:{id:"x"},content});

@@ -293,3 +293,4 @@ async function processHistory(event,estimate) {
 exports.registerToolPkg = registerToolPkg;
 exports.compactPrompt = compactPrompt;
 exports.estimatePrompt = estimatePrompt;
+exports.preserveSummary = preserveSummary;
