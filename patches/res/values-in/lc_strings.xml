@@ -16,13 +16,13 @@
     <string name="lc_load_failed">Gagal memuat Live Compact. Periksa pengelola paket.</string>
     <string name="lc_ready">Terdaftar untuk semua model dan karakter</string>
     <string name="lc_about">Mempersingkat hasil lama dan menciutkan tahap selesai. Teks asli disimpan lokal tanpa enkripsi. Gambar tidak dikompresi sehingga batas masih bisa terlampaui.</string>
-    <string name="lc_policy">Strategi kompresi global</string>
-    <string name="lc_paper">paper-v1 · Estimasi berbasis makalah</string>
-    <string name="lc_experimental">experimental · Estimasi adaptif</string>
-    <string name="lc_latest">latest · Bawaan</string>
+    <string name="lc_policy">Strategi kompresi</string>
+    <string name="lc_paper">Acuan makalah</string>
+    <string name="lc_experimental">Eksperimental</string>
+    <string name="lc_latest">Otomatis</string>
     <string name="lc_next">Berlaku pada pemeriksaan berikutnya. Riwayat tetap diciutkan.</string>
-    <string name="lc_guard">Prakompresi dan perlindungan pengiriman</string>
-    <string name="lc_guard_info" formatted="false">Kompres pada 70%. Tunda pengiriman jika perkiraan masih mencapai 85%.</string>
+    <string name="lc_guard">Prakompresi dan pemulihan</string>
+    <string name="lc_guard_info" formatted="false">Kompresi pada 70%. Coba sekali lagi dengan teks lebih pendek jika terlalu panjang. Tunda pada 85% sebelum mengirim.</string>
     <string name="lc_pressure">Persingkat hasil besar terbaru saat penggunaan tinggi</string>
     <string name="lc_pressure_info" formatted="false">Pada 70% teks, hasil terbaru yang berhasil dapat diringkas. Lihat arsip untuk detail.</string>
     <string name="lc_last">Pemeriksaan terakhir semua obrolan</string>
@@ -35,7 +35,7 @@
     <string name="lc_unchanged">Tidak berkurang</string>
     <string name="lc_restored">Kompresi normal dipulihkan</string>
     <string name="lc_high">Masih melebihi batas. Kurangi lampiran atau teks.</string>
-    <string name="lc_optimized">Dioptimalkan. Pulihkan dari menu lingkaran.</string>
+    <string name="lc_optimized">Dioptimalkan. Mode biasa kembali setelah pengiriman berikutnya berhasil.</string>
     <string name="lc_timeout">Waktu habis. Kompresi dilewati.</string>
     <string name="lc_saved">Berkurang %1$d karakter</string>
     <string name="lc_warm">Prakompresi</string>
@@ -48,4 +48,7 @@
     <string name="lc_rank">Mengurutkan hasil</string>
     <string name="lc_unavailable">Perencanaan tidak tersedia</string>
     <string name="lc_fallback">Model tidak tersedia. Hasil lokal.</string>
+    <string name="lc_latest_info">Menimbang ruang, biaya kompresi, dan perkiraan pembacaan ulang.</string>
+    <string name="lc_paper_info">Menetapkan parameter utama untuk perbandingan dengan makalah.</string>
+    <string name="lc_experimental_info">Menguji estimasi adaptif masa penyimpanan dan biaya baca ulang.</string>
 </resources>

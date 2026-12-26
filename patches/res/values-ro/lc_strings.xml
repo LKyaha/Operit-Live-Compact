@@ -16,13 +16,13 @@
     <string name="lc_load_failed">Live Compact nu a fost încărcat. Verifică managerul de pachete.</string>
     <string name="lc_ready">Înregistrat pentru toate modelele și personajele</string>
     <string name="lc_about">Scurtează rezultatele vechi și restrânge etapele încheiate. Originalele se păstrează local în clar. Imaginile rămân necomprimate și limita poate fi depășită.</string>
-    <string name="lc_policy">Strategie globală de comprimare</string>
-    <string name="lc_paper">paper-v1 · Estimare din studiu</string>
-    <string name="lc_experimental">experimental · Estimare adaptivă</string>
-    <string name="lc_latest">latest · Implicită</string>
+    <string name="lc_policy">Strategie de comprimare</string>
+    <string name="lc_paper">Referința lucrării</string>
+    <string name="lc_experimental">Experimentală</string>
+    <string name="lc_latest">Automată</string>
     <string name="lc_next">Se aplică la următoarea verificare. Istoricul restrâns rămâne la fel.</string>
-    <string name="lc_guard">Precomprimare și protecție la trimitere</string>
-    <string name="lc_guard_info" formatted="false">Comprimă la 70%. Suspendă trimiterea dacă estimarea încă atinge 85%.</string>
+    <string name="lc_guard">Precomprimare și recuperare</string>
+    <string name="lc_guard_info" formatted="false">Comprimă la 70%. Reîncearcă o dată cu mai puțin text dacă se depășește limita. Oprește la 85% înainte de trimitere.</string>
     <string name="lc_pressure">Scurtează rezultatele recente mari la utilizare ridicată</string>
     <string name="lc_pressure_info" formatted="false">La 70% text se pot extrage fragmente din rezultatele recente reușite. Detaliile rămân în arhivă.</string>
     <string name="lc_last">Ultima verificare din toate conversațiile</string>
@@ -35,7 +35,7 @@
     <string name="lc_unchanged">Nicio reducere</string>
     <string name="lc_restored">Comprimare normală restabilită</string>
     <string name="lc_high">Încă peste limită. Redu atașamentele sau textul.</string>
-    <string name="lc_optimized">Optimizat. Restabilește din meniul circular.</string>
+    <string name="lc_optimized">Optimizat. Modul normal revine după următoarea trimitere reușită.</string>
     <string name="lc_timeout">Timp expirat. Comprimare omisă.</string>
     <string name="lc_saved">Cu %1$d caractere mai puțin</string>
     <string name="lc_warm">Precomprimare</string>
@@ -48,4 +48,7 @@
     <string name="lc_rank">Sortarea rezultatelor</string>
     <string name="lc_unavailable">Planificare indisponibilă</string>
     <string name="lc_fallback">Model indisponibil. Rezultate locale.</string>
+    <string name="lc_latest_info">Echilibrează spațiul, costul comprimării și recitirile estimate.</string>
+    <string name="lc_paper_info">Fixează parametrii cheie pentru comparația cu lucrarea.</string>
+    <string name="lc_experimental_info">Testează estimarea adaptivă a duratei de păstrare și a costului recitirii.</string>
 </resources>

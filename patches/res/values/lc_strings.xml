@@ -16,13 +16,13 @@
     <string name="lc_load_failed">内置包加载失败，请在包管理器查看错误</string>
     <string name="lc_ready">已注册，对所有模型和角色生效</string>
     <string name="lc_about">缩短旧工具输出，折叠已完成阶段。原文以明文保存在本机。图片不会压缩，仍可能超限。</string>
-    <string name="lc_policy">全局压缩策略</string>
-    <string name="lc_paper">paper-v1 · 论文版折叠估算</string>
-    <string name="lc_experimental">experimental · 自适应估算</string>
-    <string name="lc_latest">latest · 默认策略</string>
+    <string name="lc_policy">压缩策略</string>
+    <string name="lc_paper">论文基准</string>
+    <string name="lc_experimental">实验功能</string>
+    <string name="lc_latest">自动调节</string>
     <string name="lc_next">下次检查上下文时生效，已折叠的历史不会自动展开。</string>
-    <string name="lc_guard">回合预压缩和发送保护</string>
-    <string name="lc_guard_info" formatted="false">占用达 70% 时预压缩。发送前估算仍达 85% 时暂停发送。</string>
+    <string name="lc_guard">回合预压缩与超限恢复</string>
+    <string name="lc_guard_info" formatted="false">占用达 70% 时预压缩。超限时尝试缩短并重发一次。发送前仍达 85% 则暂停。</string>
     <string name="lc_pressure">高占用时压缩近期大段工具结果</string>
     <string name="lc_pressure_info" formatted="false">文本占用达 70% 时，可摘录近期成功的工具结果。详情可回查。</string>
     <string name="lc_last">最近一次发送检查（全部会话）</string>
@@ -35,7 +35,7 @@
     <string name="lc_unchanged">本轮未缩短</string>
     <string name="lc_restored">已恢复常规压缩</string>
     <string name="lc_high">仍超安全线，请减少附件或缩短输入</string>
-    <string name="lc_optimized">已优化，可在圆圈菜单恢复</string>
+    <string name="lc_optimized">已优化，下次成功发送后自动恢复常规策略</string>
     <string name="lc_timeout">超时，未应用压缩</string>
     <string name="lc_saved">已减少 %1$d 个文本字符</string>
     <string name="lc_warm">回合预压缩</string>
@@ -48,4 +48,7 @@
     <string name="lc_rank">筛选匹配项</string>
     <string name="lc_unavailable">搜索规划暂不可用</string>
     <string name="lc_fallback">模型暂不可用，已返回本地匹配项</string>
+    <string name="lc_latest_info">根据剩余空间、压缩成本和预计回读需求决定何时折叠。</string>
+    <string name="lc_paper_info">固定关键参数，便于复现和比较论文中的折叠策略。</string>
+    <string name="lc_experimental_info">试用自适应估算，调整保留步数和回读成本。</string>
 </resources>

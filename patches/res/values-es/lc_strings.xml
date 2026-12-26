@@ -16,13 +16,13 @@
     <string name="lc_load_failed">Error al cargar Live Compact. Revisa el gestor de paquetes.</string>
     <string name="lc_ready">Registrado para todos los modelos y personajes</string>
     <string name="lc_about">Acorta resultados antiguos y agrupa etapas terminadas. Los originales se guardan localmente en texto plano. Las imágenes no se comprimen y aún se puede superar el límite.</string>
-    <string name="lc_policy">Estrategia de compresión global</string>
-    <string name="lc_paper">paper-v1 · Estimación del artículo</string>
-    <string name="lc_experimental">experimental · Estimación adaptativa</string>
-    <string name="lc_latest">latest · Predeterminada</string>
+    <string name="lc_policy">Estrategia</string>
+    <string name="lc_paper">Referencia del estudio</string>
+    <string name="lc_experimental">Experimental</string>
+    <string name="lc_latest">Automática</string>
     <string name="lc_next">Se aplica en la próxima revisión. El historial plegado no se expande.</string>
-    <string name="lc_guard">Compresión previa y protección de envío</string>
-    <string name="lc_guard_info" formatted="false">Comprime al 70%. Pausa el envío si el uso estimado sigue en 85% o más.</string>
+    <string name="lc_guard">Compresión previa y recuperación</string>
+    <string name="lc_guard_info" formatted="false">Comprime al 70%. Reintenta una vez con menos texto tras un rechazo por longitud. Pausa al 85% antes de enviar.</string>
     <string name="lc_pressure">Acortar resultados recientes extensos con uso alto</string>
     <string name="lc_pressure_info" formatted="false">Al 70% de texto se pueden abreviar resultados recientes correctos. Consulta el archivo para ver detalles.</string>
     <string name="lc_last">Última revisión de todos los chats</string>
@@ -35,7 +35,7 @@
     <string name="lc_unchanged">Sin reducción</string>
     <string name="lc_restored">Compresión normal restaurada</string>
     <string name="lc_high">Límite superado. Reduce adjuntos o texto.</string>
-    <string name="lc_optimized">Optimizado. Restablece desde el menú circular.</string>
+    <string name="lc_optimized">Optimizado. El modo normal vuelve tras el siguiente envío correcto.</string>
     <string name="lc_timeout">Tiempo agotado. Sin compresión.</string>
     <string name="lc_saved">%1$d caracteres menos</string>
     <string name="lc_warm">Compresión previa</string>
@@ -48,4 +48,7 @@
     <string name="lc_rank">Clasificando resultados</string>
     <string name="lc_unavailable">Planificación no disponible</string>
     <string name="lc_fallback">Modelo no disponible. Resultados locales.</string>
+    <string name="lc_latest_info">Equilibra espacio, coste de compresión y relecturas previstas.</string>
+    <string name="lc_paper_info">Fija parámetros clave para comparar con el estudio.</string>
+    <string name="lc_experimental_info">Prueba estimaciones adaptativas de retención y coste de relectura.</string>
 </resources>

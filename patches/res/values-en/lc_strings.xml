@@ -16,13 +16,13 @@
     <string name="lc_load_failed">Could not load Live Compact. Check the package manager.</string>
     <string name="lc_ready">Registered for all models and characters</string>
     <string name="lc_about">Shortens old tool output and folds completed stages. Originals are stored locally as plain text. Images stay intact, so requests may still exceed the limit.</string>
-    <string name="lc_policy">Global compression strategy</string>
-    <string name="lc_paper">paper-v1 · Paper-based estimate</string>
-    <string name="lc_experimental">experimental · Adaptive estimate</string>
-    <string name="lc_latest">latest · Default</string>
+    <string name="lc_policy">Policy</string>
+    <string name="lc_paper">Paper baseline</string>
+    <string name="lc_experimental">Experimental</string>
+    <string name="lc_latest">Automatic</string>
     <string name="lc_next">Applies at the next context check. Folded history stays folded.</string>
-    <string name="lc_guard">Pre-compression and send protection</string>
-    <string name="lc_guard_info" formatted="false">Pre-compress at 70%. Pause if estimated usage still reaches 85% before sending.</string>
+    <string name="lc_guard">Pre-compression and recovery</string>
+    <string name="lc_guard_info" formatted="false">Pre-compress at 70%. Try one shorter request after a context refusal. Pause at 85% before sending.</string>
     <string name="lc_pressure">Shorten recent large results at high usage</string>
     <string name="lc_pressure_info" formatted="false">At 70% text usage, successful recent results may be excerpted. Look up details in the archive.</string>
     <string name="lc_last">Last check across all chats</string>
@@ -35,7 +35,7 @@
     <string name="lc_unchanged">No reduction</string>
     <string name="lc_restored">Normal compression restored</string>
     <string name="lc_high">Still above the safe limit. Remove attachments or shorten the input.</string>
-    <string name="lc_optimized">Optimized. Restore from the ring menu.</string>
+    <string name="lc_optimized">Optimized. Regular policy resumes after the next successful send.</string>
     <string name="lc_timeout">Timed out. Compression skipped.</string>
     <string name="lc_saved">Removed %1$d characters</string>
     <string name="lc_warm">Pre-compression</string>
@@ -48,4 +48,7 @@
     <string name="lc_rank">Ranking matches</string>
     <string name="lc_unavailable">Search planning unavailable</string>
     <string name="lc_fallback">Model unavailable. Showing local matches.</string>
+    <string name="lc_latest_info">Balances space, compression cost and expected rereads when deciding when to fold.</string>
+    <string name="lc_paper_info">Fixes key parameters for comparisons with the paper.</string>
+    <string name="lc_experimental_info">Tests adaptive estimates of retention steps and reread costs.</string>
 </resources>

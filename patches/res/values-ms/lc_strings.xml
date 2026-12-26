@@ -16,13 +16,13 @@
     <string name="lc_load_failed">Gagal memuatkan Live Compact. Semak pengurus pakej.</string>
     <string name="lc_ready">Didaftarkan untuk semua model dan watak</string>
     <string name="lc_about">Memendekkan hasil lama dan melipat peringkat selesai. Teks asal disimpan pada peranti tanpa penyulitan. Imej tidak dimampatkan dan had masih boleh dilampaui.</string>
-    <string name="lc_policy">Strategi pemampatan global</string>
-    <string name="lc_paper">paper-v1 · Anggaran berdasarkan kajian</string>
-    <string name="lc_experimental">experimental · Anggaran adaptif</string>
-    <string name="lc_latest">latest · Lalai</string>
+    <string name="lc_policy">Dasar pemampatan</string>
+    <string name="lc_paper">Asas kajian</string>
+    <string name="lc_experimental">Percubaan</string>
+    <string name="lc_latest">Automatik</string>
     <string name="lc_next">Berkuat kuasa pada semakan seterusnya. Sejarah kekal terlipat.</string>
-    <string name="lc_guard">Prapemampatan dan perlindungan penghantaran</string>
-    <string name="lc_guard_info" formatted="false">Mampatkan pada 70%. Jeda penghantaran jika anggaran masih mencapai 85%.</string>
+    <string name="lc_guard">Pramampatan dan pemulihan</string>
+    <string name="lc_guard_info" formatted="false">Mampat pada 70%. Cuba sekali lagi dengan teks pendek jika terlalu panjang. Jeda pada 85% sebelum menghantar.</string>
     <string name="lc_pressure">Pendekkan hasil besar terkini apabila penggunaan tinggi</string>
     <string name="lc_pressure_info" formatted="false">Pada 70% teks, hasil terkini yang berjaya boleh dipetik. Rujuk arkib untuk butiran.</string>
     <string name="lc_last">Semakan terakhir semua sembang</string>
@@ -35,7 +35,7 @@
     <string name="lc_unchanged">Tiada pengurangan</string>
     <string name="lc_restored">Pemampatan biasa dipulihkan</string>
     <string name="lc_high">Had masih dilampaui. Kurangkan lampiran atau teks.</string>
-    <string name="lc_optimized">Dioptimumkan. Pulihkan dari menu bulatan.</string>
+    <string name="lc_optimized">Dioptimumkan. Mod biasa kembali selepas penghantaran seterusnya berjaya.</string>
     <string name="lc_timeout">Tamat masa. Pemampatan dilangkau.</string>
     <string name="lc_saved">%1$d aksara dikurangkan</string>
     <string name="lc_warm">Prapemampatan</string>
@@ -48,4 +48,7 @@
     <string name="lc_rank">Menyusun hasil</string>
     <string name="lc_unavailable">Perancangan tidak tersedia</string>
     <string name="lc_fallback">Model tidak tersedia. Hasil tempatan.</string>
+    <string name="lc_latest_info">Mengimbangi ruang, kos pemampatan dan jangkaan bacaan semula.</string>
+    <string name="lc_paper_info">Menetapkan parameter utama untuk perbandingan dengan kajian.</string>
+    <string name="lc_experimental_info">Menguji anggaran adaptif tempoh simpanan dan kos bacaan semula.</string>
 </resources>

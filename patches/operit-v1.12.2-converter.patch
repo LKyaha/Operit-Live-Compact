@@ -6,12 +6,12 @@
      "description": {
 -        "zh": "提供全面的文件格式转换功能。支持常见的音频/视频（如 MP4、MOV、MP3、WAV）、图像（如 JPG、PNG、WEBP）以及文档（如 Markdown、HTML、DOCX、PDF）之间的相互转换。",
 -        "en": "Comprehensive file format conversion. Supports converting between common audio/video (MP4, MOV, MP3, WAV), images (JPG, PNG, WEBP), and documents (Markdown, HTML, DOCX, PDF)."
-+        "zh": "PDF/旧 DOC 转 txt 需要 Ubuntu 的 poppler-utils/libreoffice-writer。提供全面的文件格式转换功能。支持常见的音频/视频（如 MP4、MOV、MP3、WAV）、图像（如 JPG、PNG、WEBP）以及文档（如 Markdown、HTML、DOCX、PDF）之间的相互转换。",
-+        "en": "PDF and legacy DOC to TXT require poppler-utils and libreoffice-writer respectively. Use OCR for scanned PDFs. Supports converting between common audio/video (MP4, MOV, MP3, WAV), images (JPG, PNG, WEBP), and documents (Markdown, HTML, DOCX, PDF)."
++        "zh": "PDF、旧 DOC 优先一次转 TXT 后批量检索。缺依赖时自动从 Ubuntu 安装 poppler-utils 或 libreoffice-writer，扫描件用 OCR。提供全面的文件格式转换功能。支持常见的音频/视频（如 MP4、MOV、MP3、WAV）、图像（如 JPG、PNG、WEBP）以及文档（如 Markdown、HTML、DOCX、PDF）之间的相互转换。",
++        "en": "Convert PDF or DOC to TXT once for batch queries. Automatically install missing poppler-utils or libreoffice-writer in Ubuntu. Use OCR for scanned PDFs. Supports converting between common audio/video (MP4, MOV, MP3, WAV), images (JPG, PNG, WEBP), and documents (Markdown, HTML, DOCX, PDF)."
      },
      "enabledByDefault": true,
      "category": "File",
-@@ -118,6 +118,35 @@
+@@ -118,6 +118,46 @@
       */
      async function convert_file(params) {
          const { input_path, output_path, options } = params;
@@ -25,7 +25,18 @@
 +                'src=' + quote(input_path), 'dst=' + quote(output_path),
 +                'case "$src" in -*) src="./$src";; esac',
 +                'test -f "$src" && test -r "$src" || { echo "Input unavailable in Ubuntu. Check the path and Android storage access."; exit 1; }',
-+                'command -v ' + tool + ' >/dev/null || { echo "Missing ' + tool + '. Install ' + pkg + ' in Ubuntu."; exit 1; }',
++                'test "$src" != "$dst" && ! test "$src" -ef "$dst" || { echo "Choose a separate output path."; exit 1; }',
++                // Fixed package names only. Check input before downloading, never remove packages.
++                'ready() { command -v ' + tool + ' >/dev/null' +
++                    (pdf ? '' : ' && { ! command -v dpkg-query >/dev/null || dpkg-query -W -f="\\${Status}" libreoffice-writer 2>/dev/null | grep -q "install ok installed"; }') + '; }',
++                'if ! ready; then',
++                '  command -v apt-get >/dev/null || { echo "Missing Ubuntu apt-get. Initialize Ubuntu first."; exit 1; }',
++                '  export DEBIAN_FRONTEND=noninteractive',
++                '  echo "Installing ' + pkg + ' in Ubuntu"',
++                '  apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 -qq update || echo "Index refresh failed; trying cached index."',
++                '  apt-get -o DPkg::Lock::Timeout=30 -o Acquire::Retries=1 -y -qq --no-remove --no-install-recommends install ' + pkg + ' </dev/null || { echo "Cannot install ' + pkg + '. Check the Ubuntu repository, apt lock and free space."; exit 1; }',
++                '  hash -r; ready || { echo "Installed ' + pkg + ' but ' + tool + ' is unavailable."; exit 1; }',
++                'fi',
 +                'tmp=$(mktemp -- "$dst.XXXXXXXX") || exit 1',
 +                'trap \'rm -f -- "$tmp"\' EXIT',
 +                pdf ? 'pdftotext -layout -enc UTF-8 "$src" - > "$tmp" || exit 1' : [
@@ -40,9 +51,9 @@
 +                'test ! -d "$dst" && mv -f -- "$tmp" "$dst" || exit 1',
 +                'if [ "$(wc -c < "$dst")" -lt 200 ]; then echo "Sparse text. Check scanned pages with OCR."; fi'
 +            ].join("\n");
-+            const result = await Tools.System.terminal.hiddenExec(command, {executorKey:"file_converter_text",timeoutMs:120000});
-+            if (!result || result.exitCode !== 0) throw new Error(result?.output || result?.error || "No terminal result");
-+            return {output_path, details:tool, terminal_output:result.output};
++            const result = await Tools.System.terminal.hiddenExec(command, {executorKey:"file_converter_text",timeoutMs:420000});
++            if (!result || result.exitCode !== 0) throw new Error(String(result?.output || result?.error || "No terminal result. Check Ubuntu startup or install progress.").slice(-1600));
++            return {output_path, details:tool, terminal_output:String(result.output || "").slice(-600)};
 +        }
          const fileExists = await Tools.Files.exists(input_path);
          if (!fileExists.exists) {

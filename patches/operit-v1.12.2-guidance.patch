@@ -1,0 +1,53 @@
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt
+@@ -148,9 +148,17 @@
+                     androidx.compose.material3.RadioButton(selected = preset == id, enabled = enabled, onClick = null)
+                     Spacer(Modifier.width(10.dp))
+-                    Text(when (id) {
+-                        "paper-v1" -> stringResource(R.string.lc_paper)
+-                        "experimental" -> stringResource(R.string.lc_experimental)
+-                        else -> stringResource(R.string.lc_latest)
+-                    })
++                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
++                        Text(stringResource(when (id) {
++                            "paper-v1" -> R.string.lc_paper
++                            "experimental" -> R.string.lc_experimental
++                            else -> R.string.lc_latest
++                        }), style = MaterialTheme.typography.bodyLarge)
++                        Text(stringResource(when (id) {
++                            "paper-v1" -> R.string.lc_paper_info
++                            "experimental" -> R.string.lc_experimental_info
++                            else -> R.string.lc_latest_info
++                        }), style = MaterialTheme.typography.bodySmall,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant)
++                    }
+                 }
+             }
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+@@ -2824,5 +2824,5 @@
+         val toolExposureMode = ToolExposureMode.resolve(config.apiProviderType)
+ 
+-        return conversationService.prepareConversationHistory(
++        val prepared = conversationService.prepareConversationHistory(
+                 chatHistory,
+                 processedInput,
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+@@ -2850,4 +2850,16 @@
+                 dispatchToolPromptComposeHooks
+         )
++        if (functionType != FunctionType.CHAT || isSubTask || !apiPreferences.enableToolsFlow.first()) return prepared
++        val system = prepared.indexOfFirst { it.kind == PromptTurnKind.SYSTEM }
++        if (system < 0) return prepared
++        val guidance = "工具使用：优先选择可靠高效的已授权工具。缺依赖时先检查当前运行环境，按需从可信软件源安装并验证，再重试一次。" +
++            "遵守用户限制和权限确认，禁止绕过授权。Python 和 Node 库用 code_runner 对应安装工具。" +
++            "文档优先直接读取或用 file_converter 一次转 TXT（PDF、DOC 自动补依赖），扫描件用 OCR。" +
++            "大文本用一次脚本批量检索、计算并返回带位置的证据，避免逐行终端调用。失败时换方法并说明实际阻碍。"
++        val original = prepared[system]
++        if (original.content.contains(guidance)) return prepared
++        return prepared.toMutableList().apply {
++            this[system] = original.copy(content = original.content + "\n" + guidance)
++        }
+     }
+ 

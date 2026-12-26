@@ -16,13 +16,13 @@
     <string name="lc_load_failed">読み込みに失敗しました。パッケージ管理でエラーを確認してください。</string>
     <string name="lc_ready">全モデル・全キャラクターに登録済み</string>
     <string name="lc_about">古いツール出力を短縮し、完了した段階を折りたたみます。原文は端末に平文で保存します。画像は圧縮せず、上限を超える場合があります。</string>
-    <string name="lc_policy">全体の圧縮方式</string>
-    <string name="lc_paper">paper-v1 · 論文準拠の推定</string>
-    <string name="lc_experimental">experimental · 適応型の推定</string>
-    <string name="lc_latest">latest · 標準</string>
+    <string name="lc_policy">圧縮方式</string>
+    <string name="lc_paper">論文基準</string>
+    <string name="lc_experimental">実験機能</string>
+    <string name="lc_latest">自動調整</string>
     <string name="lc_next">次の確認時から適用します。折りたたんだ履歴はそのままです。</string>
-    <string name="lc_guard">事前圧縮と送信保護</string>
-    <string name="lc_guard_info" formatted="false">使用率 70% で事前圧縮し、送信前の推定値が 85% 以上なら送信を止めます。</string>
+    <string name="lc_guard">事前圧縮と復旧</string>
+    <string name="lc_guard_info" formatted="false">70% で事前圧縮。上限超過で拒否された場合は短縮して一度再試行。送信前に 85% 以上なら停止します。</string>
     <string name="lc_pressure">高負荷時に最近の長い結果も短縮</string>
     <string name="lc_pressure_info" formatted="false">テキスト使用率 70% で最近の成功結果を抜粋します。詳細はアーカイブで参照できます。</string>
     <string name="lc_last">全会話の直近の送信確認</string>
@@ -35,7 +35,7 @@
     <string name="lc_unchanged">短縮なし</string>
     <string name="lc_restored">通常圧縮に戻しました</string>
     <string name="lc_high">安全上限を超えています。添付や入力を減らしてください</string>
-    <string name="lc_optimized">最適化済み。リングのメニューで戻せます</string>
+    <string name="lc_optimized">最適化済み。次の送信成功後に通常の方式に戻ります。</string>
     <string name="lc_timeout">タイムアウト。圧縮を省略しました</string>
     <string name="lc_saved">%1$d 文字短縮</string>
     <string name="lc_warm">事前圧縮</string>
@@ -48,4 +48,7 @@
     <string name="lc_rank">結果の選別</string>
     <string name="lc_unavailable">検索計画は利用できません</string>
     <string name="lc_fallback">モデルを利用できないためローカル結果を表示</string>
+    <string name="lc_latest_info">空き容量、圧縮コスト、再読の見込みから圧縮時期を決めます。</string>
+    <string name="lc_paper_info">主要パラメータを固定し、論文の方式と比較できます。</string>
+    <string name="lc_experimental_info">保持ステップ数と再読コストの適応推定を試します。</string>
 </resources>
