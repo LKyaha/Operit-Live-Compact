@@ -122,5 +122,29 @@ fun main()=runBlocking {
     cached.finish(4143,0,768)
     val cStats=LiveSpeed.history.value.getValue("cached")
     check(cStats.ttft==182L && cStats.meanP==15000.0/182)
+    // The same number of network events may carry very different token counts.
+    fun replay(id: String, piece: String): Double {
+        val meter = LiveSpeed.start(id, true){t}!!
+        repeat(101) { t += 50; meter.packet(piece) }
+        val live = LiveSpeed.ring(id).d!!
+        meter.usage(Double.NaN,Double.NaN,Double.NaN,401,Double.NaN)
+        meter.finish(100,0,900)
+        check(LiveSpeed.history.value.getValue(id).meanD == 80.0)
+        return live
+    }
+    check(replay("single", "我们") == 20.0)
+    check(replay("merged", "风起，雨落。") in 90.0..110.0)
+    check(replay("words", " a quiet day") == 60.0)
+    val rolling = LiveSpeed.start("rolling",true){t}!!
+    repeat(101) { t+=50; rolling.packet("风起，雨落。") }
+    repeat(101) { t+=50; rolling.packet("我") }
+    check(LiveSpeed.ring("rolling").d == 20.0)
+    rolling.restart()
+    repeat(21) { t+=50; rolling.packet("我们") }
+    check(LiveSpeed.ring("rolling").d == 20.0)
+    rolling.timings(0.0,45.0,0.0)
+    t+=500
+    rolling.packet("文字，标点。")
+    check(LiveSpeed.ring("rolling").d == 45.0)
     println("OK")
 }

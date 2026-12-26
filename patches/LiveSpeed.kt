@@ -90,19 +90,40 @@ internal class LiveSpeed private constructor(
     private var measuredInput: Long? = null
     private var packetStart = -1L
     private var packetEnd = -1L
-    private var packets = 0L
-    private val arrivals = java.util.ArrayDeque<Pair<Long,Long>>()
+    private data class Arrival(val time: Long, val events: Long, val estimate: Double, val batches: Long)
+    private val arrivals = java.util.ArrayDeque<Arrival>()
 
-    // Count content-bearing SSE events before UI markup and batching. Tokens from
-    // the final usage event replace this provisional rate, even for buffered streams.
-    @Synchronized fun packet() {
+    // A speculative decoder or relay can emit several tokens in a single delta.
+    // Keep numeric prefix sums only, never the generated text. Use event counts
+    // on unbatched streams where every delta already represents one token.
+    private val runs = Regex("""[一-鿿]+|[a-zA-Z]+|[0-9]|\s+|[^一-鿿a-zA-Z0-9\s]""")
+    private fun estimate(text: String): Double {
+        if (text.length <= 1) return 1.0
+        var count = 0.0
+        for (run in runs.findAll(text)) {
+            val n = run.range.last - run.range.first + 1
+            count += when (text[run.range.first]) {
+                in '一'..'鿿' -> maxOf(1.0, n * 0.74)
+                in 'a'..'z', in 'A'..'Z' -> maxOf(1.0, n / 6.0)
+                ' ', '\t', '\n', '\r' -> if (n > 1 || text[run.range.first] != ' ') 1.0 else 0.0
+                else -> 1.0
+            }
+        }
+        return maxOf(1.0, count)
+    }
+
+    @Synchronized fun packet(text: String = "") {
         if (finished || !streaming) return
         val t = now()
         if (packetStart < 0) packetStart = t
         packetEnd = t
-        packets++
-        arrivals.addLast(t to packets)
-        while (arrivals.size > 1 && (arrivals.first.first < t - 5000 || arrivals.size > 65536)) arrivals.removeFirst()
+        val prev = arrivals.peekLast()
+        val size = estimate(text)
+        // A single long word can be one token. Look for repeated evidence of
+        // merged pieces before switching away from the single-token path.
+        arrivals.addLast(Arrival(t, (prev?.events ?: 0L) + 1, (prev?.estimate ?: 0.0) + size,
+            (prev?.batches ?: 0L) + if (size >= 2.0 && (text.length >= 5 || text.any { it !in '一'..'鿿' })) 1L else 0L))
+        while (arrivals.size > 1 && (arrivals.first.time < t - 5000 || arrivals.size > 65536)) arrivals.removeFirst()
         if (shown < 0 || t - shown >= 250) {
             shown = t
             publish()
@@ -187,7 +208,6 @@ internal class LiveSpeed private constructor(
         samples.clear()
         packetStart = -1L
         packetEnd = -1L
-        packets = 0L
         arrivals.clear()
         put(chat, Rates(serial))
     }
@@ -240,8 +260,14 @@ internal class LiveSpeed private constructor(
         val rolling = if (base != null && span >= 100 && units > base.second)
             (units-base.second)*scale*1000.0/span else null
         val elapsed = if (packetStart >= 0) packetEnd - packetStart else last - first
-        val live = arrivals.peekFirst()?.let { (time, count) ->
-            if (packetEnd - time >= 250) (packets - count)*1000.0 / (packetEnd-time) else null
+        val live = arrivals.peekFirst()?.let { baseEvent ->
+            val end = arrivals.last
+            val ms = end.time - baseEvent.time
+            val events = end.events - baseEvent.events
+            val batched = end.batches - baseEvent.batches
+            val tokens = if (batched >= 0.08 * events || end.estimate - baseEvent.estimate >= 3 * events)
+                end.estimate - baseEvent.estimate else events.toDouble()
+            if (ms >= 250) tokens * 1000.0 / ms else null
         }
         val measured = usageTokens?.takeIf { it > 1 && elapsed >= 100 }?.let { (it - 1) * 1000.0 / elapsed }
         val useServer = usageD != null || serverD != null
@@ -259,7 +285,7 @@ internal class LiveSpeed private constructor(
                 decodeProgress.speed != null -> if (decodeProgress.estimated) "估算 · 最近 5 秒插值" else "服务端最近 5 秒"
                 useServer -> "服务端整段均速"
                 measured != null -> "服务端计数"
-                live != null -> "流式接收"
+                live != null -> "估算 · 最近 5 秒流式输出"
                 d != null -> "估算 · 最近 " + (span/1000.0) + " 秒接收均速"
                 else -> "暂无连续输出计时"
             }))

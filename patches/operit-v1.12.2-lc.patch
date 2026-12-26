@@ -531,12 +531,16 @@
          }, style = MaterialTheme.typography.bodyMedium)
 --- a/app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
 +++ b/app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
-@@ -144,4 +144,15 @@
+@@ -144,4 +144,19 @@
      private fun reportLiveSpeed(json: JSONObject, callback: suspend (Long, Long, Long) -> Unit) {
          val meter = (callback as? LiveSpeed.Counter)?.meter ?: return
 +        val delta = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")
-+        if (delta != null && listOf("content", "reasoning_content", "reasoning", "tool_calls", "function_call")
-+                .any { !delta.isNull(it) && delta.optString(it).isNotEmpty() }) meter.packet()
++        if (delta != null) {
++            fun field(key: String) = if (delta.isNull(key)) "" else delta.optString(key)
++            val text = field("reasoning_content").ifEmpty { field("reasoning") } + field("content")
++            if (text.isNotEmpty()) meter.packet(text)
++            else if (!delta.isNull("tool_calls") || !delta.isNull("function_call")) meter.packet()
++        }
 +        val response = json.optJSONObject("response") ?: json
 +        response.optJSONObject("usage")?.let { u ->
 +            meter.usage(u.optDouble("prompt_tokens_per_second"), u.optDouble("generation_tokens_per_second"),
@@ -547,7 +551,7 @@
 +        }
          val t = json.optJSONObject("timings") ?: json.optJSONObject("response")?.optJSONObject("timings") ?: return
          fun rate(name: String): Double {
-@@ -3317,4 +3328,5 @@
+@@ -3317,4 +3332,5 @@
                  AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】切换到IO线程执行网络请求")
                  withContext(Dispatchers.IO) {
 +                    (onTokensUpdated as? LiveSpeed.Counter)?.meter?.requestSent()
