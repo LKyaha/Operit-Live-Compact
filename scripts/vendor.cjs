@@ -2,7 +2,7 @@
 // Reject unknown module syntax instead of executing downloaded code during sync.
 const fs=require("node:fs"), path=require("node:path"), cp=require("node:child_process");
 const hash=s=>require("node:crypto").createHash("sha256").update(s).digest("hex");
-const names=["penro-presets.js","penro-estimators.js","penro-rates.js","penro-policy.js","penro-ids.js","plan.js","LICENSE","LICENSE-PENRO","NOTICE"];
+const names=["penro-presets.js","penro-estimators.js","penro-rates.js","penro-policy.js","penro-ids.js","plan.js","prune-marker.js","LICENSE","LICENSE-PENRO","NOTICE"];
 const repo="Tranquillitatis-Lab/dsh-live-compact";
 const root=path.resolve(__dirname,".."), lock=path.join(root,"upstream.json");
 const pin=fs.existsSync(lock)?JSON.parse(fs.readFileSync(lock)):null;

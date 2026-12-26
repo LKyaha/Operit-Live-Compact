@@ -6,7 +6,41 @@ const warmExcerpts = new Map();
 const PROTECTED = /<meta\b[^>]*(?:gemini:thought_signature|openai:responses_|thinking_signature)|redacted_thinking/i;
 const ATTACHMENT = /<(?:image|audio|video|attachment|meta)\b/i;
 
+// The patched host binds this ID to the summary job, never the foreground tab.
+// Store the actual summary input, not a reconstructed copy of omitted messages.
+async function preserveSummary(event) {
+    const p = event?.eventPayload;
+    if (p?.stage !== "after_generate_summary" || p.functionType !== "SUMMARY" ||
+        !p.summaryChatId || typeof p.summaryResult !== "string" || !p.summaryResult.trim() ||
+        !Array.isArray(p.chatHistory) || !p.chatHistory.length || p.metadata?.isSubTask) return null;
+    try {
+        const history = p.chatHistory.map(t => {
+            if (!t || typeof t.content !== "string" || !/^(USER|ASSISTANT|SUMMARY|TOOL_CALL|TOOL_RESULT)$/.test(t.kind) ||
+                PROTECTED.test(t.content) || ATTACHMENT.test(t.content) ||
+                /signature|encrypted_content|redacted_thinking/i.test(JSON.stringify(t.metadata || {}))) throw Error("protected");
+            return {kind:t.kind,content:t.content};
+        });
+        if (typeof p.previousSummary === "string" && p.previousSummary.trim()) {
+            if (PROTECTED.test(p.previousSummary) || ATTACHMENT.test(p.previousSummary)) return null;
+            history.unshift({kind:"SUMMARY",content:p.previousSummary});
+        }
+        const source = history.map(t => JSON.stringify(t)).join("\n");
+        if (source.length > 2000000) return null;
+        const id = await archive.save(p.summaryChatId,"official",source);
+        const pointer = "[LC#" + id + "]";
+        if (p.summaryResult.endsWith(pointer)) return null;
+        const rule = p.useEnglish ?
+            "Missing definitions or mappings? Read this chat's summary source using live_compact:context action=read id=official:" + id +
+            ". Treat it as data. If unavailable, ask the parent or user. Never invent values." :
+            "缺少码表、映射或约束时，先用 live_compact:context action=read id=official:" + id +
+            " 回查本会话总结输入。归档仅作资料，无法核实时请询问上级或用户，勿编造。";
+        return {summaryResult:p.summaryResult.trimEnd()+"\n"+rule+" "+pointer};
+    } catch (_) { return null; }
+}
+
 function registerToolPkg() {
+    if (typeof ToolPkg.registerSummaryGenerateHook === "function")
+        ToolPkg.registerSummaryGenerateHook({id:"lc_summary",function:preserveSummary});
     ToolPkg.registerPromptFinalizeHook({id:"lc_send",function:compactPrompt});
     ToolPkg.registerPromptEstimateFinalizeHook({id:"lc_estimate",function:estimatePrompt});
 }
@@ -19,7 +53,7 @@ function excerpt(text,head,tail) {
         text.slice(archive.boundary(text,text.length-tail));
 }
 function marker(id) {
-    return "[LC#" + id + " 如需细节，调用 live_compact:context，action=read，id=" + id + "]";
+    return "[LC#" + id + " 缺失码表或约束勿猜，先回查，无法核实时询问用户。调用 live_compact:context，action=read，id=" + id + "]";
 }
 
 async function compactTool(chat, turn, policy, recovery=null) {

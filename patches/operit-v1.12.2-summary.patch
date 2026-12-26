@@ -1,0 +1,114 @@
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
+@@ -907,5 +907,6 @@
+                     autoContinue = false,
+                     isGroupChat = isGroupChat,
+-                    summaryConfig = summaryConfig
++                    summaryConfig = summaryConfig,
++                    summaryChatId = currentChatId
+                 )
+
+--- a/app/src/main/java/com/ai/assistance/operit/services/core/MessageCoordinationDelegate.kt
++++ b/app/src/main/java/com/ai/assistance/operit/services/core/MessageCoordinationDelegate.kt
+@@ -1791,5 +1791,6 @@
+                     autoContinue = false,
+                     isGroupChat = isGroupChat,
+-                    summaryConfig = summaryConfig
++                    summaryConfig = summaryConfig,
++                    summaryChatId = originalChatId
+                 ) ?: return@launch
+
+@@ -1918,5 +1919,6 @@
+                     autoContinue,
+                     effectiveIsGroupChat,
+-                    summaryConfig
++                    summaryConfig,
++                    summaryChatId = currentChatId
+                 )
+
+--- a/app/src/main/java/com/ai/assistance/operit/core/chat/AIMessageManager.kt
++++ b/app/src/main/java/com/ai/assistance/operit/core/chat/AIMessageManager.kt
+@@ -687,5 +687,6 @@
+         autoContinue: Boolean = false,
+         isGroupChat: Boolean = false,
+-        summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig()
++        summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
++        summaryChatId: String? = null
+     ): ChatMessage? {
+         val lastSummaryIndex = messages.indexOfLast { it.sender == "summary" }
+@@ -1047,5 +1048,6 @@
+                     conversationToSummarize,
+                     previousSummary,
+-                    summaryConfig
++                    summaryConfig,
++                    summaryChatId = summaryChatId
+                 )
+             AppLogger.d(TAG, "AI生成总结完成: ${summary.take(50)}...")
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+@@ -2587,4 +2587,5 @@
+             summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
+             recordTokenUsage: Boolean = true,
++            summaryChatId: String? = null,
+     ): String {
+         return generateSummaryFromPromptTurns(
+@@ -2593,4 +2594,5 @@
+             summaryConfig,
+             recordTokenUsage,
++            summaryChatId,
+         )
+     }
+@@ -2601,4 +2603,5 @@
+             summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
+             recordTokenUsage: Boolean = true,
++            summaryChatId: String? = null,
+     ): String {
+         // 调用ConversationService中的方法
+@@ -2609,4 +2612,5 @@
+             summaryConfig,
+             recordTokenUsage,
++            summaryChatId,
+         )
+     }
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/enhance/ConversationService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/enhance/ConversationService.kt
+@@ -118,4 +118,5 @@
+             summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
+             recordTokenUsage: Boolean = true,
++            summaryChatId: String? = null,
+     ): String {
+         try {
+@@ -301,4 +302,5 @@
+                     SummaryHookContext(
+                         stage = "after_generate_summary",
++                        summaryChatId = summaryChatId,
+                         useEnglish = useEnglish,
+                         previousSummary = previousSummary,
+--- a/app/src/main/java/com/ai/assistance/operit/core/chat/hooks/SummaryHookRegistry.kt
++++ b/app/src/main/java/com/ai/assistance/operit/core/chat/hooks/SummaryHookRegistry.kt
+@@ -16,5 +16,6 @@
+     val summaryResult: String? = null,
+     val modelParameters: List<Map<String, Any?>> = emptyList(),
+-    val metadata: Map<String, Any?> = emptyMap()
++    val metadata: Map<String, Any?> = emptyMap(),
++    val summaryChatId: String? = null
+ )
+
+--- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgSummaryHookBridge.kt
++++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgSummaryHookBridge.kt
+@@ -64,4 +64,7 @@
+             val resolvedHookId = hook.hookId
+             val resolvedContainer = hook.containerPackageName
++            val lc = resolvedContainer == LiveCompactControl.ID && resolvedHookId == "lc_summary"
++            if (lc && (current.stage != "after_generate_summary" || current.summaryChatId.isNullOrBlank() ||
++                !LiveCompactControl.prefs(manager.contextInternal).getBoolean("enabled", true))) continue
+             val resolvedFunction = hook.functionName
+             val timeoutMillis = budget.remainingMillis()
+@@ -83,5 +86,6 @@
+                     pluginId = resolvedHookId,
+                     inlineFunctionSource = hook.functionSource,
+-                    eventPayload = buildSummaryEventPayload(current),
++                    eventPayload = if (lc) buildSummaryEventPayload(current) +
++                        ("summaryChatId" to current.summaryChatId) else buildSummaryEventPayload(current),
+                     timeoutMillis = timeoutMillis
+                 )

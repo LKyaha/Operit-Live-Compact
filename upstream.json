@@ -1,18 +1,18 @@
 {
   "repo": "Tranquillitatis-Lab/dsh-live-compact",
-  "revision": "108674b0d3f7bf5cbe02dd5cd4ce013be06294cd",
+  "revision": "de9520734916f03d8d2290aec3f5c01775ed43a4",
   "files": {
     "penro-presets.js": {
       "original": "b270b4a9c7087e2cecb2df640a1d7f4c8a20bfb50d628555aa4cfe597bca5db6",
       "adapted": "ddde2e5cec7a47f02caf828f949e119c185e9f2dcce49f0a71bf1dec62f36cc0"
     },
     "penro-estimators.js": {
-      "original": "a75f7ddaa0da12f1bafdb475e030dc0ee8374fae95626341da3fbb822feded74",
-      "adapted": "a32cb83241777da4693c7776144188609a5a1a28780d6c50ef80e509d106c1be"
+      "original": "5ca60e91b88a69c678ea96a8c7c2a3125e4219bf9e815419654a1b94e6689dc4",
+      "adapted": "73b49a5dc8f6c8ff87b8d8ae4c13967e76e27d2f6a87c4f47f1426839a624afb"
     },
     "penro-rates.js": {
-      "original": "c35c55ba6138e40da2759535e52a4c6c16b11232e35803dc65071b38018b1a36",
-      "adapted": "6b2d4c8df6cb5504afb3c157beb03a3c60ca752c88b239a8106c3360971b18ce"
+      "original": "a40ac95ec4ca95950494a807cfb6343ab822c8253405caeb63d87442e5fc116d",
+      "adapted": "3b490a59ac8ad828e2fc313faffc2e138962af38749f0300d149a2a855623847"
     },
     "penro-policy.js": {
       "original": "681ab6a1807e11817202e49de6603ea879b29095f7423a3c7e23b6f709efda8f",
@@ -23,8 +23,12 @@
       "adapted": "24d4393425f061160471dd17ccf5ccc7395b8f4a315a98e351177f0e276128c6"
     },
     "plan.js": {
-      "original": "1220b9aaef470c4db430bb91c0da0e267a1f46c65e6dab60b74aeb7b71b765fd",
-      "adapted": "ad801f5cfc56f95e077f32f2efeee4810688e4c9c90a37e3b713e0e7bf2f4ae1"
+      "original": "84f3025bfdcc3b1b244260a6489bb029232059c48f86adfafe57312914d1894c",
+      "adapted": "092f05e5014866122daed820ccd1431bf163db64310628618d9d319649d6ae3b"
+    },
+    "prune-marker.js": {
+      "original": "668269ca617fd0583c990e3b8d80674337386c4de17cc77b4f37f19104fc106c",
+      "adapted": "3d8618b13fa3897e27cc6440284f928b13d904f99dae97aae651330b7444faca"
     },
     "LICENSE": {
       "original": "ddf10faf1fd9a5aec6cf1d8c136d034951df25358ad276d2becd1bc59d39d9a9",

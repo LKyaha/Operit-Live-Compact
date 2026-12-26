@@ -7,10 +7,10 @@
   "enabled_by_default":true,
   "tools":[{
     "name":"context",
-    "description":{"zh":"遇到 LC# 或需要核对早期细节时主动调用。find 搜索原文，read 按编号分页读取。next 是下次 offset。","en":"Look up missing details from LC# archives. Use find or read. Follow next as offset."},
+    "description":{"zh":"遇到 LC# 或需要核对早期细节时主动调用。index 列出归档，find 搜索原文，read 按编号分页读取。next 是下次 offset。","en":"Look up missing details from LC# archives. Use index, find or read. Verify missing mappings. Never guess. Follow next as offset."},
     "parameters":[
-      {"name":"action","type":"string","required":true,"description":{"zh":"find 或 read","en":"find or read"}},
-      {"name":"id","type":"string","required":false,"description":{"zh":"read 所需的 16 位编号，不含 LC#","en":"16 hex digits for read"}},
+      {"name":"action","type":"string","required":true,"description":{"zh":"index、find 或 read","en":"index, find or read"}},
+      {"name":"id","type":"string","required":false,"description":{"zh":"read 所需的 16 位编号或 official:编号，不含 LC#","en":"16 hex digits or official:ID"}},
       {"name":"query","type":"string","required":false,"description":{"zh":"find 关键词，留空列举","en":"Optional search text"}},
       {"name":"offset","type":"number","required":false,"description":{"zh":"初始为 0，后续使用 next","en":"Start at 0 then use next"}}
     ]

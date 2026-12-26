@@ -62,26 +62,26 @@ Android 版本号为 100000 加 clone.yml 的运行序号。更新应发起新�
 
 ## 保留原版应用单独使用插件
 
-原版 Operit 可以在包管理中导入[独立插件](Operit-Live-Compact-0.4.2.toolpkg)。原版 [processToolResults](https://github.com/AAswordman/Operit/blob/v1.12.2/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt#L2252-L2344) 直接续发，不会在一次任务的每次工具返回时调用该钩子。分身版的续发补丁在工具结果返回后额外调用 Live Compact，估算与续发使用同一份请求历史。
+原版 Operit 可以在包管理中导入[独立插件](Operit-Live-Compact-0.4.3.toolpkg)。原版 [processToolResults](https://github.com/AAswordman/Operit/blob/v1.12.2/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt#L2252-L2344) 直接续发，不会在一次任务的每次工具返回时调用该钩子。分身版的续发补丁在工具结果返回后额外调用 Live Compact，估算与续发使用同一份请求历史。
 
 ## 上游边界
 
-[六个模块及许可证](vendor/) 来自固定提交，保留 [MIT](vendor/LICENSE)、[Apache 2.0](vendor/LICENSE-PENRO) 和 [NOTICE](vendor/NOTICE)。转换仅适配 CommonJS 和无 Node 环境。运行时用 PolicyController、SessionEstimators、shouldOffloadMeasuredIngress、planText、isToolFailure 等做判断。[Operit 适配层](policy.js) 负责输入建模、窗口与会话状态。[归档](archive.js)、摘要、工具及宿主钩子由本项目实现。未移植 DSH 整个运行时、桌面面板、原生 Shadow 工作线程或真实账单与缓存反馈。
+[七个模块及许可证](vendor/) 来自固定提交，保留 [MIT](vendor/LICENSE)、[Apache 2.0](vendor/LICENSE-PENRO) 和 [NOTICE](vendor/NOTICE)。转换仅适配 CommonJS 和无 Node 环境。运行时用 PolicyController、SessionEstimators、shouldOffloadMeasuredIngress、planText、isToolFailure 等做判断。[Operit 适配层](policy.js) 负责输入建模、窗口与会话状态。[归档](archive.js)、摘要、工具及宿主钩子由本项目实现。未移植 DSH 整个运行时、桌面面板、原生 Shadow 工作线程或真实账单与缓存反馈。
 
 ## 独立插件安装和两种版本的隐私说明
 
-1. 下载[独立插件](Operit-Live-Compact-0.4.2.toolpkg)，无须解压或卸载应用。
+1. 下载[独立插件](Operit-Live-Compact-0.4.3.toolpkg)，无须解压或卸载应用。
 2. 在 Operit 包管理里选择「导入包」，启用 Live Compact 和回查子包 live_compact，允许当前聊天使用该工具。升级时仅保留一个启用版本。
-3. 建议先在非敏感测试聊天里试用，保留 Operit 原生摘要兜底。禁用插件和子包即可停止工作。
+3. 建议先在非敏感测试聊天里试用，按需启用 Operit 原生摘要。禁用插件和子包即可停止工作。
 
-**归档是本机明文副本**，存放在 ToolPkg.getConfigDir("local.operit.livecompact") 返回的目录下的 archives/v1/。包括被裁剪的工具正文、被折叠的历史消息和模型摘要缓存。估算上下文时也可能写入。没有自动过期机制，删除聊天或停用插件后副本可能仍在。需要清理时先停用插件，再按需清理该插件的 archives 目录。
+**归档是本机明文副本**，存放在 ToolPkg.getConfigDir("local.operit.livecompact") 返回的目录下的 archives/v1/。包括被裁剪的工具正文、被折叠的历史消息、模型摘要缓存和下述原生总结输入。估算上下文时也可能写入。没有自动过期机制，删除聊天或停用插件后副本可能仍在。需要清理时先停用插件，再按需清理该插件的 archives 目录。
 
 插件不配置独立服务器。回查结果会进入当前聊天模型的上下文。使用 /lc-ai 或开启 /lc-auto 会将所选历史片段和问题发给 Operit 设置的 SUMMARY 模型，可能产生费用。模型可主动读取同一聊天中曾经归档的内容，包括后来从聊天中删除的片段。请避免在包含凭据或隐私的会话中启用。
 
 ## 行为与指令
 
 - 保留系统消息、用户输入和最近三个 USER 边界内的回答。受保护推理历史跳过处理。对最近各轮工具结果保留最后两个槽位，更早的成功 XML 输出经 Penro 收益判断后进行裁剪。归档失败则返回原历史。
-- 默认以 16384 token 为可用窗口，0.4.2 采用宿主文本估算公式，基本汉字每字 1.5 token，其余每 UTF-16 单元 0.25 token，使用等价输入、缓存和输出权重。分身版在估算、首发与续发时优先使用宿主提供的有效窗口。估算不代表真实计费或缓存命中。
+- 默认以 16384 token 为可用窗口，0.4.3 采用宿主文本估算公式，基本汉字每字 1.5 token，其余每 UTF-16 单元 0.25 token，使用等价输入、缓存和输出权重。分身版在估算、首发与续发时优先使用宿主提供的有效窗口。估算不代表真实计费或缓存命中。
 - Penro 的安全余量与经济决策共同控制折叠。每次重建请求视图，保留用户问题，按旧到新提取完整阶段的回答与关键行。跳过未结束、带附件、错误标记或额外元数据的阶段。重复内容复用归档。初次处理长对话可能触发宿主超时。
 - 分身版三个全局开关持久保存。聊天指令设置只保存在插件运行时内存中，按聊天区分，最多保留 64 个会话，重启或被淘汰后恢复默认。冻结不阻止宿主自身的摘要操作。
 - 消息开头使用下表指令，指令本身也会发给聊天模型。
@@ -99,6 +99,12 @@ Android 版本号为 100000 加 clone.yml 的运行序号。更新应发起新�
 
 模型可调用 `live_compact:context`，用 `action=find` 和 `query` 搜索，或用 `action=read` 和 16 位 `id` 读取。将返回的 next 作为下一页 offset。每页读取最多 3500 个 UTF-16 单元，查找每页最多扫描 20 个文件、返回 8 项。聊天 ID 由宿主提供，工具参数不能指定其他聊天。编号是内容标签，不提供加密或防篡改能力。
 
+### 原生总结回查
+
+Operit LC 启用 Live Compact 后，新生成的自带总结可以附带回查编号。宿主传递生成任务绑定的聊天 ID，插件写入并读回核对本次总结的消息文本和上一份摘要。这里保存的是宿主预处理后的总结输入，工具内容可能已被截短。含受保护标记、附件、超过两百万个 UTF-16 单元、会话不明或写入失败时保留原摘要，不生成新编号。此前的总结无法补录。
+
+使用 `action=index` 分页列举当前会话的归档编号和长度，使用 `action=read` 和 `id=official:十六位编号` 读取总结输入。仅同一会话可读。子任务继续跳过自动压缩，无法核实码表时应向上级或用户确认。独立插件安装在未打补丁的宿主上时，缺少绑定的会话 ID，故不保存原生总结输入。
+
 ## 验证
 
 需要 Node.js 18+、zip、unzip 和 POSIX shell，无第三方 npm 依赖。
@@ -110,7 +116,7 @@ sh build.sh
 OPERIT_RUNNER=/path/to/toolpkg_hook_runner.js sh build.sh
 ```
 
-单轮 10 个长工具结果输入从 100754 缩至 33714，40 轮模拟对话从 80070 缩至 43956。前者直接测试续发钩子输入，不代表原版手机能逐次触发。合成工具历史从 56566 缩至 39774 个 UTF-16 单元。测试覆盖分页还原、会话隔离、摘要缓存、离线回退、受保护内容和存储故障。测试中的 SUMMARY 调用使用模拟返回值。结果不代表真实 token 节省、准确率或缓存命中率。
+单轮 10 个长工具结果输入从 100754 缩至 33866，40 轮模拟对话从 80070 缩至 41710。前者直接测试续发钩子输入，不代表原版手机能逐次触发。合成工具历史从 56566 缩至 39812 个 UTF-16 单元。测试覆盖分页还原、会话隔离、摘要缓存、离线回退、受保护内容和存储故障。测试中的 SUMMARY 调用使用模拟返回值。结果不代表真实 token 节省、准确率或缓存命中率。
 
 手机验收可让模型读取一份超过 5000 字、含独特中间标记的非敏感文本，再聊三轮，要求模型通过 live_compact 搜索标记并分页核对。观察工具调用记录。长会话中还需检查宿主钩子超时及原生摘要触发顺序。插件只能处理宿主提供的历史，不能保证覆盖单轮连续工具调用或恢复安装前已丢失的内容。
 

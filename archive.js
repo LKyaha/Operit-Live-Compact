@@ -82,13 +82,15 @@ function boundary(s,n) {
 async function recall(chat, params) {
     const offset = position(params.offset);
     if (params.action === "read") {
-        const row = await load(chat, params.id);
+        const official = typeof params.id === "string" && params.id.startsWith("official:");
+        const row = await load(chat, official ? params.id.slice(9) : params.id);
+        if (official && row.kind !== "official") throw Error("wrong archive kind");
         const start = boundary(row.text, Math.min(offset,row.text.length));
         const end = boundary(row.text, Math.min(start+3500,row.text.length));
         return {id:row.id,kind:row.kind,start,next:end < row.text.length ? end : null,
             total:row.text.length,text:row.text.slice(start,end)};
     }
-    if (params.action !== "find") throw Error("bad action");
+    if (params.action !== "find" && params.action !== "index") throw Error("bad action");
     const q = String(params.query || "").toLowerCase().slice(0,128);
     const files = (await Tools.Files.list(folder(chat))).entries.map(e => e.name)
         .filter(n => /^[0-9a-f]{16}\.json$/.test(n)).sort();
@@ -97,6 +99,10 @@ async function recall(chat, params) {
     for (; i < Math.min(files.length,offset+20) && hits.length < 8; i++) {
         try {
             const row = await load(chat, files[i].slice(0,16));
+            if (params.action === "index") {
+                hits.push({id:(row.kind === "official" ? "official:" : "")+row.id,kind:row.kind,total:row.text.length});
+                continue;
+            }
             const at = row.text.toLowerCase().indexOf(q);
             if (at >= 0) hits.push({id:row.id,kind:row.kind,offset:Math.max(0,at-80),
                 preview:row.text.slice(Math.max(0,at-80),at+160)});

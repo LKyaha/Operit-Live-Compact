@@ -340,7 +340,7 @@
 +    Column(Modifier.fillMaxWidth().background(background, RoundedCornerShape(16.dp)).padding(16.dp),
 +        verticalArrangement = Arrangement.spacedBy(8.dp)) {
 +        Row(verticalAlignment = Alignment.CenterVertically) {
-+            Text("Live Compact · 0.4.2", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
++            Text("Live Compact · 0.4.3", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
 +            Switch(checked = enabled, onCheckedChange = {
 +                prefs.edit().putBoolean("enabled", it).apply()
 +                enabled = it

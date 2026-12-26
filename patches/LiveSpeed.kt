@@ -103,7 +103,7 @@ internal class LiveSpeed private constructor(
         for (run in runs.findAll(text)) {
             val n = run.range.last - run.range.first + 1
             count += when (text[run.range.first]) {
-                in '一'..'鿿' -> maxOf(1.0, n * 0.74)
+                in '一'..'鿿' -> if (n == 2) 1.34 else maxOf(1.0, n * 0.74)
                 in 'a'..'z', in 'A'..'Z' -> maxOf(1.0, n / 6.0)
                 ' ', '\t', '\n', '\r' -> if (n > 1 || text[run.range.first] != ' ') 1.0 else 0.0
                 else -> 1.0

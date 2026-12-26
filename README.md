@@ -2,7 +2,7 @@
 
 为 Operit AI 的长对话和连续工具调用节省上下文。Live Compact 把冗长的工具结果和已完成的对话阶段存到本机，发给模型时只保留摘录。需要细节时，模型可以用 `live_compact` 在当前会话的归档中搜索原文。聊天记录保持原样。
 
-**[下载 Android 测试版 · 查看更新日志](https://github.com/LKyaha/Operit-Live-Compact/releases)**　[下载独立插件](https://github.com/LKyaha/Operit-Live-Compact/raw/refs/heads/main/Operit-Live-Compact-0.4.2.toolpkg)　[使用与开发指南](GUIDE.md)
+**[下载 Android 测试版 · 查看更新日志](https://github.com/LKyaha/Operit-Live-Compact/releases)**　[下载独立插件](https://github.com/LKyaha/Operit-Live-Compact/raw/refs/heads/main/Operit-Live-Compact-0.4.3.toolpkg)　[使用与开发指南](GUIDE.md)
 
 ## 选哪个版本
 
@@ -20,6 +20,8 @@
 3. 需要主动缩短历史时，停止生成，点聊天右上角圆圈，选择「手动优化上下文」。优化模式按会话保存，可在同一菜单恢复常规压缩。关闭 Live Compact 后，若启用了自带总结，该按钮会调用总结模型。
 4. 圆圈左侧上排显示提示词处理速度，下排显示生成速度。点开可看上下文用量、最近最多 5 次请求的平均速度和最近一次首字延迟。
 
+开启 Live Compact 和自带总结时，新的总结可附带[本会话回查编号](GUIDE.md#原生总结回查)。只使用 Live Compact 时可以保持自带总结关闭。
+
 **隐私和限制**　原文以明文归档在本机，删除聊天后归档可能仍保留。回查的内容会进入模型请求。图片不会压缩，长附件、受保护内容和服务端计数差异仍可能造成超限。[了解归档、清理和模型调用](GUIDE.md)
 
 ## 项目进展
@@ -32,6 +34,6 @@
 
 ## 源码和上游
 
-基于 [Operit v1.12.2](https://github.com/AAswordman/Operit/tree/v1.12.2) 和 [DSH Live Compact 1.3.0](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/108674b0d3f7bf5cbe02dd5cd4ce013be06294cd) 独立维护。仓库包含[插件入口](main.js)、[宿主补丁](patches/)、[角色预设](scripts/clone.py)和[签名构建流程](.github/workflows/clone.yml)。构建时拉取固定版本的宿主源码。上游变更经过审查和测试后再同步。
+基于 [Operit v1.12.2](https://github.com/AAswordman/Operit/tree/v1.12.2) 和 [DSH Live Compact 1.3.2](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/de9520734916f03d8d2290aec3f5c01775ed43a4) 独立维护。仓库包含[插件入口](main.js)、[宿主补丁](patches/)、[角色预设](scripts/clone.py)和[签名构建流程](.github/workflows/clone.yml)。构建时拉取固定版本的宿主源码。上游变更经过审查和测试后再同步。
 
 [构建与测试](GUIDE.md#验证) · [跟踪上游](GUIDE.md#跟踪上游) · [移植范围与许可](GUIDE.md#上游边界)

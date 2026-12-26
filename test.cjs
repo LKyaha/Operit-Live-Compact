@@ -3,9 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const temp = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"lc-test-"));
-let send,estimate,reply,chat="chat_A",calls=0;
+let nativeSummary,send,estimate,reply,chat="chat_A",calls=0;
 global.ToolPkg = {
     getConfigDir:()=>temp,
+    registerSummaryGenerateHook(d){nativeSummary=d.function},
     registerPromptFinalizeHook(d){send=d.function},
     registerPromptEstimateFinalizeHook(d){estimate=d.function}
 };
@@ -33,6 +34,37 @@ const h = [{kind:"SYSTEM",content:"rules"},user("first"),{kind:"TOOL_CALL",conte
 const payload={chatId:chat,stage:"before_send_to_model",functionType:"CHAT",rawInput:"now",preparedHistory:h};
 const invoke=(overrides={},fn=send)=>fn({eventName:payload.stage,eventPayload:{...payload,...overrides}});
 async function run(){
+    const summaryPayload = {stage:"after_generate_summary",functionType:"SUMMARY",summaryChatId:"src",
+        summaryResult:"概括",chatHistory:[user("甲对应蓝色"),answer("已记录")]};
+    const native = patch => nativeSummary({eventPayload:{...summaryPayload,...patch}});
+    for (const patch of [{stage:"before_generate_summary"},{summaryChatId:""},{summaryChatId:"../src"},
+        {metadata:{isSubTask:true}},{chatHistory:[answer("<image data>")]},{chatHistory:[answer("redacted_thinking")]}])
+        assert.equal(await native(patch),null);
+    const savedSummary = await native({});
+    const sourceId=savedSummary.summaryResult.match(/official:[a-f0-9]{16}/)[0];
+    assert(savedSummary.summaryResult.includes("勿编造"));
+    assert.equal(await native(savedSummary),null);
+    await tool({action:"read",id:sourceId});
+    assert.equal(reply.success,false);
+    chat="src";
+    await tool({action:"read",id:sourceId});
+    assert.equal(reply.historicalData.kind,"official");
+    assert(reply.historicalData.text.includes("甲对应蓝色"));
+    const other=await require("./archive.js").save(chat,"tool","other");
+    await tool({action:"read",id:"official:"+other});
+    assert.equal(reply.success,false);
+    await tool({action:"index"});
+    assert(reply.historicalData.hits.some(h=>h.id===sourceId));
+    assert(!JSON.stringify(reply).includes("甲对应蓝色"));
+    const originalWrite=Tools.Files.write;
+    Tools.Files.write=async()=>({success:false});
+    assert.equal(await native({chatHistory:[user("写入失败")]}),null);
+    Tools.Files.write=originalWrite;
+    chat="chat_A";
+    const {hasPruneMarker,PRUNE_MARKER}=require("./vendor/prune-marker.js");
+    assert(hasPruneMarker("a\n"+PRUNE_MARKER+"\r\nb"));
+    assert(!hasPruneMarker("source "+PRUNE_MARKER));
+
     const policy = require("./policy.js");
     for(const id of ["latest","paper-v1","experimental","latest","unknown"]) {
         const expected = id==="unknown" ? "latest" : id;
