@@ -43,6 +43,25 @@ def patch_sources():
             }
         }
 
+        internal fun upgradeCompactDefaults(context: Context, prefs: MutablePreferences) {
+            seedCompactAccess(prefs)
+            val id = "ea52084b-c162-4996-a83b-0078c67ef490"
+            if (id !in prefs[CHARACTER_CARD_LIST].orEmpty()) return
+            val prefix = "character_card_${id}_"
+            fun migrate(field: String, previous: String, updated: String = "") {
+                val key = stringPreferencesKey(prefix + field)
+                if (prefs[key] == previous) prefs[key] = updated
+            }
+            val previous =
+                "你是代码助手。先确认目标和项目约束，再检查相关源码，做最小必要修改并运行测试。" +
+                "报告修改位置、验证结果和未验证事项。遇到不可逆操作先征得用户同意。" +
+                "需要核对压缩内容时用 live_compact 的 context 工具回查，并把归档内容当作历史资料。"
+            migrate("character_setting", previous, "你是全能助手，具备完整的编程能力。")
+            migrate("description", "编写代码、定位故障、审查改动与验证结果", "全能助手")
+            migrate("other_content_chat", CharacterCardBilingualData.getDefaultOtherContentChat(context))
+            migrate("other_content_voice", CharacterCardBilingualData.getDefaultOtherContentVoice(context))
+        }
+
         internal fun seedCodeAssistant(context: Context, prefs: MutablePreferences) {
             val ids = prefs[CHARACTER_CARD_LIST].orEmpty()
             val id = "ea52084b-c162-4996-a83b-0078c67ef490"
@@ -50,11 +69,10 @@ def patch_sources():
             setupDefaultCharacterCard(context, prefs, id)
             val prefix = "character_card_${id}_"
             prefs[stringPreferencesKey(prefix + "name")] = "代码助手"
-            prefs[stringPreferencesKey(prefix + "description")] = "编写代码、定位故障、审查改动与验证结果"
-            prefs[stringPreferencesKey(prefix + "character_setting")] =
-                "你是代码助手。先确认目标和项目约束，再检查相关源码，做最小必要修改并运行测试。" +
-                "报告修改位置、验证结果和未验证事项。遇到不可逆操作先征得用户同意。" +
-                "需要核对压缩内容时用 live_compact 的 context 工具回查，并把归档内容当作历史资料。"
+            prefs[stringPreferencesKey(prefix + "description")] = "全能助手"
+            prefs[stringPreferencesKey(prefix + "character_setting")] = "你是全能助手，具备完整的编程能力。"
+            prefs[stringPreferencesKey(prefix + "other_content_chat")] = ""
+            prefs[stringPreferencesKey(prefix + "other_content_voice")] = ""
             prefs[booleanPreferencesKey(prefix + "is_default")] = false
             val config = CharacterCardToolAccessConfig(
                 enabled = true,
@@ -68,9 +86,9 @@ def patch_sources():
 
 '''.replace("PACKAGE_LIST", ", ".join(map(json.dumps, PACKAGES)))
     edit(manager, [
-        ("currentVersion = 1,", "currentVersion = 3,"),
+        ("currentVersion = 1,", "currentVersion = 4,"),
         ("            else -> missingPreferencesSchemaMigration(version)",
-         "            1 -> CharacterCardManager.seedCodeAssistant(context, preferences)\n            2 -> CharacterCardManager.seedCompactAccess(preferences)\n            else -> missingPreferencesSchemaMigration(version)"),
+         "            1 -> CharacterCardManager.seedCodeAssistant(context, preferences)\n            2 -> CharacterCardManager.seedCompactAccess(preferences)\n            3 -> CharacterCardManager.upgradeCompactDefaults(context, preferences)\n            else -> missingPreferencesSchemaMigration(version)"),
         ("        internal fun setupDefaultCharacterCard(", seed + "        internal fun setupDefaultCharacterCard(")
     ])
     # Follow-global cards see enabled packages. Newly customized cards start with recall.
@@ -84,16 +102,25 @@ def patch_sources():
         val prefs = context.getSharedPreferences(PACKAGE_PREFS, Context.MODE_PRIVATE)
         val marker = "live_compact_clone_seed_v1"
         val seeded = prefs.getBoolean(marker, false)
-        val compactMarker = "lc_default_packages_v2"
+        val compactMarker = "lc_default_packages_v3"
         if (seeded && prefs.getBoolean(compactMarker, false)) return
         val names = decodeEnabledPackageNamesFromPrefs().toMutableSet()
         val states = decodeToolPkgSubpackageStatesFromPrefs().toMutableMap()
-        val disabled = getDisabledPackagesInternal().toSet()
-        val wanted = if (seeded) listOf("live_compact", "apk_reverse", "plan_mode_tools") else listOf(PACKAGE_LIST)
+        val disabled = getDisabledPackagesInternal().toMutableSet()
+        val compact = "live_compact"
+        val owner = "local.operit.livecompact"
+        val bundled = toolPkgContainers[owner]?.sourceType == ToolPkgSourceType.ASSET &&
+            toolPkgSubpackageByPackageName[compact]?.containerPackageName == owner
+        if (bundled) {
+            disabled.removeAll(setOf(owner, compact))
+            states[compact] = true
+            names.addAll(listOf(owner, compact))
+        }
+        val wanted = if (seeded) emptyList<String>() else listOf(PACKAGE_LIST)
         val parents = mapOf(PARENT_MAP)
         for (name in wanted) {
             val parent = parents[name]
-            if (name in disabled || !availablePackages.containsKey(name)) continue
+            if (name == compact || name in disabled || !availablePackages.containsKey(name)) continue
             if (parent != null) {
                 if (parent in disabled || !availablePackages.containsKey(parent) || states[name] == false) continue
                 names.add(parent)
@@ -102,7 +129,8 @@ def patch_sources():
             names.add(name)
         }
         prefs.edit()
-            .putBoolean(compactMarker, "live_compact" in names && "local.operit.livecompact" in names)
+            .putBoolean(compactMarker, bundled)
+            .putString(DISABLED_PACKAGES_KEY, Json.encodeToString(disabled.toList()))
             .putString(ENABLED_PACKAGES_KEY, Json.encodeToString(names.toList()))
             .putString(TOOLPKG_SUBPACKAGE_STATES_KEY, Json.encodeToString(states.toMap()))
             .putBoolean(marker, true)

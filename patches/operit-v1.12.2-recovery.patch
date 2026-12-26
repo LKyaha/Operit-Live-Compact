@@ -1,0 +1,263 @@
+--- a/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
++++ b/app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenHeader.kt
+@@ -265,5 +265,4 @@
+                     val recoveryChat = lcChat.orEmpty()
+                     val canOptimize = !busy && !nativeBusy && recoveryChat.isNotBlank() && recoveryChat !in activeStreamingChatIds
+-                    val manual = LiveCompactControl.manual(context, recoveryChat)
+                     val lcEnabled = LiveCompactControl.prefs(context).getBoolean("enabled", true)
+                     androidx.compose.material3.FilledTonalButton(
+@@ -294,12 +293,4 @@
+                         }
+                     )
+-                    if (manual && lcEnabled) DropdownMenuItem(
+-                        text = { Text(stringResource(R.string.lc_restore)) },
+-                        enabled = canOptimize,
+-                        onClick = {
+-                            setShowDetailedStats(false)
+-                            actualViewModel.optimizeLiveCompact(recoveryChat, false)
+-                        }
+-                    )
+                 }
+             }
+--- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
++++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
+@@ -334,5 +334,5 @@
+                             mapOf("lcPressure" to settings.getBoolean("pressure", false),
+                                 "lcPreset" to LiveCompactControl.preset(settings),
+-                                "lcManual" to settings.getBoolean("manual.$chat", false),
++                                "lcManual" to (current.metadata["lcEmergency"] == true || settings.getBoolean("manual.$chat", false)),
+                                 "lcGuard" to settings.getBoolean("guard", true),
+                                 "lcHot" to LiveCompactControl.near(chat,
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+@@ -427,4 +427,7 @@
+         val executionId: Int,
+         var lcWindowUsed: Long = 0L,
++        var lcTerminalRuns: Int = 0,
++        var lcTruncated: Boolean = false,
++        var lcCeiling: Int = 0,
+         val streamBuffer: StringBuilder = StringBuilder(),
+         val roundManager: ConversationRoundManager = ConversationRoundManager(),
+@@ -435,4 +438,76 @@
+         var modelExecutionSnapshot: ModelExecutionSnapshot? = null
+     )
++
++    // Retry only the provider request. Tool dispatch and transcript writes stay outside this loop.
++    private suspend fun sendWithCompactRecovery(
++        execution: MessageExecutionContext,
++        chat: String?,
++        window: Int,
++        eligible: Boolean,
++        promptType: String,
++        history: List<PromptTurn>,
++        service: AIService,
++        tools: List<ToolPrompt>?,
++        threshold: Double,
++        send: suspend (List<PromptTurn>, Long) -> Unit
++    ) {
++        val active = eligible && !execution.skipLiveCompact && !chat.isNullOrBlank() &&
++            com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.monitor(context)
++        var limit = execution.lcCeiling.takeIf { it >= 4096 } ?: window
++        var turns = history
++        var size = estimatePreparedRequestWindow(service, turns, tools, true)
++        var recovered = false
++        suspend fun compact(): Boolean {
++            if (!active || recovered || !execution.isConversationActive.get()) return false
++            val budget = if (limit >= 4096) limit else size.coerceIn(4096L, Int.MAX_VALUE.toLong()).toInt()
++            val shorter = com.ai.assistance.operit.plugins.toolpkg.ToolPkgPromptHookBridge.liveCompactContinuation(
++                PromptHookContext(stage = "before_send_to_model", chatId = chat,
++                    functionType = "CHAT", promptFunctionType = promptType, preparedHistory = history,
++                    metadata = mapOf("lcContinuation" to true, "lcEmergency" to true, "lcWindow" to budget))
++            )
++            if (shorter == turns) return false
++            val measured = estimatePreparedRequestWindow(service, shorter, tools, false)
++            if (measured >= size) return false
++            turns = shorter
++            size = estimatePreparedRequestWindow(service, shorter, tools, true)
++            recovered = true
++            return true
++        }
++        if (active && (execution.lcTruncated ||
++            (limit >= 4096 && size >= limit * threshold.coerceIn(0.50, 0.78)))) compact()
++        while (execution.isConversationActive.get()) {
++            if (eligible && !execution.skipLiveCompact)
++                com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.guard(context, chat, limit, size)
++            try {
++                send(turns, size)
++                if (eligible && !execution.skipLiveCompact && !chat.isNullOrBlank() &&
++                    com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.manual(context, chat)) {
++                    com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.prefs(context)
++                        .edit().remove("manual.$chat").apply()
++                }
++                return
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                if (!active || execution.streamBuffer.isNotEmpty() || recovered) throw e
++                val detail = generateSequence<Throwable>(e) { it.cause }.take(5)
++                    .joinToString(" ") { it.message.orEmpty() }
++                if (!isContextRefusal(detail)) throw e
++                val actual = Regex("""(?i)(?:n_ctx[" ]*[:=] *|maximum context length is +)([0-9]+)""")
++                    .find(detail)?.groupValues?.get(1)?.toIntOrNull()
++                if (actual != null && actual >= 4096 && (limit < 4096 || actual < limit)) {
++                    limit = actual
++                    execution.lcCeiling = actual
++                }
++                if (!compact()) throw e
++            }
++        }
++        throw CancellationException("Inactive chat")
++    }
++
++    private fun isContextRefusal(message: String): Boolean =
++        listOf("context_length_exceeded", "exceeds the available context size",
++            "maximum context length", "context window exceeded", "prompt is too long",
++            "exceeds the context window", "context size exceeded").any { message.contains(it, true) }
+ 
+     private val activeExecutionContexts = ConcurrentHashMap<Int, MessageExecutionContext>()
+@@ -1115,14 +1190,9 @@
+                     execContext.conversationHistory.clear()
+                     execContext.conversationHistory.addAll(requestHistory)
+-                    execContext.lcWindowUsed = estimatePreparedRequestWindow(
+-                        serviceForFunction = serviceForFunction,
+-                        preparedHistory = requestHistory,
+-                        availableTools = availableTools,
+-                        publishEstimate = true
+-                    )
+-                    
+-                    if (!isSubTask && functionType == FunctionType.CHAT) {
+-                        com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.guard(this@EnhancedAIService.context, chatId, maxTokens, execContext.lcWindowUsed)
+-                    }
++                    startAssistantResponseRound(execContext)
++                    sendWithCompactRecovery(execContext, chatId, maxTokens,
++                        !isSubTask && functionType == FunctionType.CHAT, promptFunctionType.name,
++                        requestHistory, serviceForFunction, availableTools, 0.78) { payload, measured ->
++                    execContext.lcWindowUsed = measured
+                     // 使用新的Stream API
+                     AppLogger.d(TAG, "sendMessage请求前准备耗时: ${tAfterGetTools - startTime}ms, 流式输出: $stream")
+@@ -1132,5 +1202,5 @@
+                             serviceForFunction.sendMessage(
+                                     context = this@EnhancedAIService.context,
+-                                    chatHistory = requestHistory,
++                                    chatHistory = payload,
+                                     modelParameters = modelParameters,
+                                     enableThinking = enableThinking,
+@@ -1151,5 +1221,4 @@
+ 
+                     // 创建一个新的轮次来管理内容
+-                    startAssistantResponseRound(execContext)
+                     val revisionTracker = TextStreamRevisionTracker()
+                     val revisionMutex = Mutex()
+@@ -1259,4 +1328,5 @@
+                         details = "functionType=$functionType, totalChars=$totalChars, stream=$stream"
+                     )
++                    }
+                 }
+             } catch (e: CancellationException) {
+@@ -1898,5 +1968,11 @@
+ 
+             if (truncatedToolRecovery != null) {
+-                if (disableWarning) {
++                val canRecover = !isSubTask && !context.skipLiveCompact && functionType == FunctionType.CHAT &&
++                    !chatId.isNullOrBlank() && com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.monitor(this@EnhancedAIService.context)
++                if (canRecover && context.lcTruncated) {
++                    throw java.io.IOException(this@EnhancedAIService.context.getString(R.string.enhanced_truncated_tool_call_warning))
++                }
++                context.lcTruncated = canRecover
++                if (disableWarning && !canRecover) {
+                     AppLogger.w(
+                         TAG,
+@@ -1954,5 +2030,6 @@
+                         stream = stream,
+                         enableGroupOrchestrationHint = enableGroupOrchestrationHint,
+-                        toolResultOverrideMessage = warningStatus,
++                        toolResultOverrideMessage = if (canRecover) warningStatus +
++                            " No calls from this batch were executed. Continue with one short complete call. Prefer a single batch text extraction or targeted search over repeated terminal reads." else warningStatus,
+                         disableWarning = disableWarning
+                 )
+@@ -1960,4 +2037,5 @@
+             }
+ 
++            context.lcTruncated = false
+             // Main flow: Detect and process tool invocations
+             if (extractedToolInvocations.isNotEmpty()) {
+@@ -2274,9 +2352,20 @@
+         }
+ 
++        // Add a bounded hint only to model history. Keep tool output intact.
++        val terminalCount = results.count { it.toolName == "super_admin:terminal" }
++        context.lcTerminalRuns = if (terminalCount == 0) 0 else context.lcTerminalRuns + terminalCount
++        val batchHint = if (context.lcTerminalRuns >= 3 && !isSubTask) {
++            context.lcTerminalRuns = 0
++            "\n" + ConversationMarkupManager.createWarningStatus(
++                "For document reading, stop line-by-line terminal calls. Prefer local read_file, " +
++                "file_converter:convert_file to TXT once, or one batched Python search returning only matching sections. " +
++                "Use only authorized tools. Do not repeat successful calls.")
++        } else ""
++
+         // Add tool result to conversation history
+         context.conversationHistory.add(
+             PromptTurn(
+                 kind = PromptTurnKind.TOOL_RESULT,
+-                content = toolResultMessage,
++                content = toolResultMessage + batchHint,
+                 toolName = toolNames.ifBlank { null }
+             )
+@@ -2341,25 +2430,12 @@
+         )
+  
+-        val currentTokens = estimatePreparedRequestWindow(
+-            serviceForFunction = serviceForFunction,
+-            preparedHistory = currentChatHistory,
+-            availableTools = availableTools,
+-            publishEstimate = true
+-        )
+-
+-        // After a tool call, check if token usage exceeds the threshold
+-        if (maxTokens > 0) {
+-            val usageRatio = currentTokens.toDouble() / maxTokens.toDouble()
+-
+-            if (usageRatio >= tokenUsageThreshold) {
+-                AppLogger.w(TAG, "Token usage ($usageRatio) exceeds threshold ($tokenUsageThreshold) after tool call. Triggering summary.")
+-                onTokenLimitExceeded?.invoke()
+-                context.isConversationActive.set(false)
+-                if (!isSubTask) {
+-                    stopAiService(characterName, avatarUri)
+-                }
+-                // 关键修复：在触发总结后，直接返回，因为后续流程将由回调处理
+-                return
+-            }
++        val autoCompact = !isSubTask && !context.skipLiveCompact && functionType == FunctionType.CHAT &&
++            !chatId.isNullOrBlank() && com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.monitor(this@EnhancedAIService.context)
++        if (!autoCompact && maxTokens > 0 && onTokenLimitExceeded != null &&
++            estimatePreparedRequestWindow(serviceForFunction, currentChatHistory, availableTools, false) >= maxTokens * tokenUsageThreshold) {
++            onTokenLimitExceeded.invoke()
++            context.isConversationActive.set(false)
++            if (!isSubTask) stopAiService(characterName, avatarUri)
++            return
+         }
+ 
+@@ -2373,7 +2449,7 @@
+         withContext(Dispatchers.IO) {
+             try {
+-                if (!isSubTask && functionType == FunctionType.CHAT) {
+-                    com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.guard(this@EnhancedAIService.context, chatId, maxTokens, currentTokens)
+-                }
++                sendWithCompactRecovery(context, chatId, maxTokens,
++                    !isSubTask && functionType == FunctionType.CHAT, promptFunctionType.name,
++                    currentChatHistory, serviceForFunction, availableTools, tokenUsageThreshold) { payload, currentTokens ->
+                 // 发送消息并获取响应流
+                 val aiStartTime = messageTimingNow()
+@@ -2382,5 +2458,5 @@
+                         serviceForFunction.sendMessage(
+                                 context = this@EnhancedAIService.context,
+-                                chatHistory = currentChatHistory,
++                                chatHistory = payload,
+                                 modelParameters = modelParameters,
+                                 enableThinking = enableThinking,
+@@ -2503,4 +2579,5 @@
+                 )
+ 
++                }
+                 // 流处理完成，处理完成逻辑
+                 processStreamCompletion(
