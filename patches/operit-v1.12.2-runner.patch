@@ -150,7 +150,7 @@
                  return result.output.trim();
              }
              else {
-@@ -866,7 +862,7 @@
+@@ -866,59 +862,48 @@
          }
          const nodeFlags = params.node_flags || "";
          const result = await executeTerminalCommand(`cd ${workspaceDir} && NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} '${escapedPath}'`.trim());
@@ -159,39 +159,91 @@
              return result.output.trim();
          }
          else {
-@@ -886,12 +882,12 @@
-         const escapedTempFilePath = escapeForShell(tempFilePath);
-         try {
-             await executeTerminalCommand(`cat <<'EOF' > ${tempFilePath}\n${script}\nEOF`);
--            const result = await executeTerminalCommand(`${pythonBin} ${pythonFlags} '${escapedTempFilePath}' ${scriptArgs}`.trim());
--            if (result.exitCode === 0 && !hasError(result.output)) {
-+            const result = await executeTerminalCommand(`VIRTUAL_ENV="$HOME/.code_runner/py" PATH="$HOME/.code_runner/py/bin:$PATH" ${pythonBin} ${pythonFlags} '${escapedTempFilePath}' ${scriptArgs}`.trim());
-+            if (result.exitCode === 0) {
-                 return result.output.trim();
-             }
-             else {
--                throw new Error(`Python 脚本执行失败:\n${result.output}`);
-+                throw new Error(`Python 脚本执行失败（~/.code_runner/py，缺包请用 install_python_packages）:\n${result.output}`);
-             }
-         }
-         finally {
-@@ -912,12 +908,12 @@
-         const { pythonBin } = await ensurePersistentVenv();
-         const pythonFlags = params.python_flags || "";
-         const scriptArgs = buildPipeSeparatedShellArgs(params.script_args);
--        const result = await executeTerminalCommand(`${pythonBin} ${pythonFlags} '${escapedPath}' ${scriptArgs}`.trim());
--        if (result.exitCode === 0 && !hasError(result.output)) {
-+        const result = await executeTerminalCommand(`VIRTUAL_ENV="$HOME/.code_runner/py" PATH="$HOME/.code_runner/py/bin:$PATH" ${pythonBin} ${pythonFlags} '${escapedPath}' ${scriptArgs}`.trim());
-+        if (result.exitCode === 0) {
-             return result.output.trim();
-         }
-         else {
--            throw new Error(`Python 文件执行失败:\n${result.output}`);
-+            throw new Error(`Python 文件执行失败（~/.code_runner/py，缺包请用 install_python_packages）:\n${result.output}`);
+             throw new Error(`JavaScript (Node.js) 文件执行失败:\n${result.output}`);
          }
      }
++
++    // Run a complete job under one hidden-terminal lock. Package installation alone needs pip.
++    async function pythonJob(params, source, file) {
++        const flags = params.python_flags || "";
++        const args = buildPipeSeparatedShellArgs(params.script_args);
++        const prepare = file
++            ? "script='" + escapeForShell(file) + "'"
++            : [
++                'script=$(mktemp /tmp/operit-XXXXXXXXXX) || exit 1',
++                'trap \'rm -f -- "$script"\' EXIT',
++                "printf '%s\\n' '" + escapeForShell(source) + "' > \"$script\" || exit 1"
++              ].join("\n");
++        const cmd = [
++            'export VIRTUAL_ENV="$HOME/.code_runner/py"',
++            'if [ ! -x "$VIRTUAL_ENV/bin/python" ]; then',
++            '  python3 -m venv --without-pip "$VIRTUAL_ENV" || { echo "Install python3-venv in Ubuntu"; exit 1; }',
++            'fi',
++            'export PATH="$VIRTUAL_ENV/bin:$PATH"',
++            prepare,
++            'if [ ! -f "$script" ] || [ ! -r "$script" ]; then echo "Python file missing or unreadable. Check the path and storage permission."; exit 1; fi',
++            '"$VIRTUAL_ENV/bin/python" ' + flags + ' "$script" ' + args
++        ].join("\n");
++        const result = await executeTerminalCommand(cmd, 120000);
++        if (!result || result.exitCode !== 0) {
++            throw new Error("Python (~/.code_runner/py): " + (result?.output || result?.error || "No terminal result. Check Ubuntu startup and timeout."));
++        }
++        return result.output.trim();
++    }
+     async function run_python(params) {
+-        const script = params.script;
+-        if (!script || script.trim() === "") {
+-            throw new Error("请提供要执行的 Python 脚本内容");
+-        }
+-        // Use persistent venv interpreter
+-        const { pythonBin } = await ensurePersistentVenv();
+-        const pythonFlags = params.python_flags || "";
+-        const scriptArgs = buildPipeSeparatedShellArgs(params.script_args);
+-        const tempFilePath = "/tmp/temp_script.py";
+-        const escapedTempFilePath = escapeForShell(tempFilePath);
+-        try {
+-            await executeTerminalCommand(`cat <<'EOF' > ${tempFilePath}\n${script}\nEOF`);
+-            const result = await executeTerminalCommand(`${pythonBin} ${pythonFlags} '${escapedTempFilePath}' ${scriptArgs}`.trim());
+-            if (result.exitCode === 0 && !hasError(result.output)) {
+-                return result.output.trim();
+-            }
+-            else {
+-                throw new Error(`Python 脚本执行失败:\n${result.output}`);
+-            }
+-        }
+-        finally {
+-            await executeTerminalCommand(`rm -f ${tempFilePath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
+-        }
++        if (!params.script?.trim()) throw new Error("请提供要执行的 Python 脚本内容");
++        return pythonJob(params, params.script, null);
+     }
+     async function run_python_file(params) {
+-        const filePath = params.file_path;
+-        if (!filePath || filePath.trim() === "") {
+-            throw new Error("请提供要执行的 Python 文件路径");
+-        }
+-        const escapedPath = escapeForShell(filePath);
+-        const fileExistsResult = await executeTerminalCommand(`test -f '${escapedPath}'`);
+-        if (fileExistsResult.exitCode !== 0 || hasError(fileExistsResult.output)) {
+-            throw new Error(`Python 文件不存在或路径错误: ${filePath}`);
+-        }
+-        // Use persistent venv interpreter
+-        const { pythonBin } = await ensurePersistentVenv();
+-        const pythonFlags = params.python_flags || "";
+-        const scriptArgs = buildPipeSeparatedShellArgs(params.script_args);
+-        const result = await executeTerminalCommand(`${pythonBin} ${pythonFlags} '${escapedPath}' ${scriptArgs}`.trim());
+-        if (result.exitCode === 0 && !hasError(result.output)) {
+-            return result.output.trim();
+-        }
+-        else {
+-            throw new Error(`Python 文件执行失败:\n${result.output}`);
+-        }
++        if (!params.file_path?.trim()) throw new Error("请提供要执行的 Python 文件路径");
++        return pythonJob(params, null, params.file_path);
+     }
      async function run_ruby(params) {
-@@ -930,7 +926,7 @@
+         const script = params.script;
+@@ -930,7 +915,7 @@
          try {
              await executeTerminalCommand(`cat <<'EOF' > ${tempFilePath}\n${script}\nEOF`);
              const result = await executeTerminalCommand(`ruby ${rubyFlags} ${tempFilePath}`);
@@ -200,7 +252,7 @@
                  return result.output.trim();
              }
              else {
-@@ -952,7 +948,7 @@
+@@ -952,7 +937,7 @@
          }
          const rubyFlags = params.ruby_flags || "";
          const result = await executeTerminalCommand(`ruby ${rubyFlags} ${filePath}`);
@@ -209,7 +261,7 @@
              return result.output.trim();
          }
          else {
-@@ -975,7 +971,7 @@
+@@ -975,7 +960,7 @@
                  throw new Error(`Go 代码编译失败:\n${compileResult.output}`);
              }
              const result = await executeTerminalCommand(`${tempDirPath}/main`);
@@ -218,7 +270,7 @@
                  return result.output.trim();
              }
              else {
-@@ -1003,7 +999,7 @@
+@@ -1003,7 +988,7 @@
                  throw new Error(`Go 文件编译失败:\n${compileResult.output}`);
              }
              const result = await executeTerminalCommand(tempExecPath);
@@ -227,7 +279,7 @@
                  return result.output.trim();
              }
              else {
-@@ -1038,13 +1034,13 @@
+@@ -1038,13 +1023,13 @@
              await executeTerminalCommand(`mkdir -p ${tempDirPath}/src`, 10000);
              await executeTerminalCommand(`cat <<'EOF' > ${tempDirPath}/Cargo.toml\n${cargoToml}\nEOF`);
              await executeTerminalCommand(`cat <<'EOF' > ${tempDirPath}/src/main.rs\n${script}\nEOF`);
@@ -243,7 +295,7 @@
                  return result.output.trim();
              }
              else {
-@@ -1088,13 +1084,13 @@
+@@ -1088,13 +1073,13 @@
              }
              const fileContent = readResult.output;
              await executeTerminalCommand(`cat <<'EOF' > ${tempDirPath}/src/main.rs\n${fileContent}\nEOF`);
@@ -259,7 +311,7 @@
                  return result.output.trim();
              }
              else {
-@@ -1120,7 +1116,7 @@
+@@ -1120,7 +1105,7 @@
                  throw new Error(`C 代码编译失败:\n${compileResult.output}`);
              }
              const result = await executeTerminalCommand(tempExecPath);
@@ -268,7 +320,7 @@
                  return result.output.trim();
              }
              else {
-@@ -1148,7 +1144,7 @@
+@@ -1148,7 +1133,7 @@
                  throw new Error(`C 文件编译失败:\n${compileResult.output}`);
              }
              const result = await executeTerminalCommand(tempExecPath);
@@ -277,7 +329,7 @@
                  return result.output.trim();
              }
              else {
-@@ -1174,7 +1170,7 @@
+@@ -1174,7 +1159,7 @@
                  throw new Error(`C++ 代码编译失败:\n${compileResult.output}`);
              }
              const result = await executeTerminalCommand(tempExecPath);
@@ -286,7 +338,7 @@
                  return result.output.trim();
              }
              else {
-@@ -1202,7 +1198,7 @@
+@@ -1202,7 +1187,7 @@
                  throw new Error(`C++ 文件编译失败:\n${compileResult.output}`);
              }
              const result = await executeTerminalCommand(tempExecPath);

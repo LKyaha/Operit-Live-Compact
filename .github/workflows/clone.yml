@@ -187,8 +187,11 @@ jobs:
           cp -R _lc/patches/res/. app/src/main/res/
           git -C terminal apply "$GITHUB_WORKSPACE/_lc/patches/terminal-e464668-setup.patch"
           git apply _lc/patches/operit-v1.12.2-runner.patch
+          git apply _lc/patches/operit-v1.12.2-converter.patch
           cp app/src/main/assets/packages/code_runner.js examples/code_runner.js
+          cp app/src/main/assets/packages/file_converter.js examples/file_converter.js
           node --check app/src/main/assets/packages/code_runner.js
+          node --check app/src/main/assets/packages/file_converter.js
           sha256sum app/src/main/assets/packages/code_runner.js > "$RUNNER_TEMP/runner.sha256"
           cp _lc/patches/LiveSpeed.kt app/src/main/java/com/ai/assistance/operit/api/chat/LiveSpeed.kt
           python3 _lc/scripts/clone.py
@@ -210,6 +213,7 @@ jobs:
           unzip -p "$apk" assets/packages/live_compact.toolpkg | cmp - app/src/main/assets/packages/live_compact.toolpkg
           sha256sum -c "$RUNNER_TEMP/runner.sha256"
           unzip -p "$apk" assets/packages/code_runner.js | cmp - app/src/main/assets/packages/code_runner.js
+          unzip -p "$apk" assets/packages/file_converter.js | cmp - app/src/main/assets/packages/file_converter.js
           python3 -B _lc/scripts/verify-apk.py "$apk"
           cp "$apk" Operit-LC.unsigned
           sha256sum Operit-LC.unsigned > SHA256SUMS

@@ -34,6 +34,13 @@ fun main()=runBlocking {
     c.chunk("hello")
     c.finish(20,20,1)
     check(LiveSpeed.rates.value.getValue("a").p==null)
+    check(LiveSpeed.ring("a") == LiveSpeed.Companion.Ring(400.0,20.0))
+    check(LiveSpeed.ring("missing").p == null)
+    val oneSide=LiveSpeed.start("a",true){t}!!
+    oneSide.usage(555.0,0.0,0.0,0,0.0)
+    check(LiveSpeed.ring("a").p == 555.0 && LiveSpeed.ring("a").d == 20.0)
+    oneSide.restart()
+    check(LiveSpeed.ring("a").p == 555.0 && LiveSpeed.ring("a").d == 20.0)
     val retry=LiveSpeed.start("a",true){t}!!; retry.restart()
     retry.timings(100.0,10.0,2000.0,2000.0,200.0,20.0)
     retry.timings(200.0,20.0,7000.0,7000.0,1400.0,140.0)

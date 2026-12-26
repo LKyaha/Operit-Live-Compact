@@ -1,0 +1,49 @@
+--- a/app/src/main/assets/packages/file_converter.js
++++ b/app/src/main/assets/packages/file_converter.js
+@@ -7,8 +7,8 @@
+         "en": "File Converter"
+     },
+     "description": {
+-        "zh": "提供全面的文件格式转换功能。支持常见的音频/视频（如 MP4、MOV、MP3、WAV）、图像（如 JPG、PNG、WEBP）以及文档（如 Markdown、HTML、DOCX、PDF）之间的相互转换。",
+-        "en": "Comprehensive file format conversion. Supports converting between common audio/video (MP4, MOV, MP3, WAV), images (JPG, PNG, WEBP), and documents (Markdown, HTML, DOCX, PDF)."
++        "zh": "PDF/旧 DOC 转 txt 需要 Ubuntu 的 poppler-utils/libreoffice-writer。提供全面的文件格式转换功能。支持常见的音频/视频（如 MP4、MOV、MP3、WAV）、图像（如 JPG、PNG、WEBP）以及文档（如 Markdown、HTML、DOCX、PDF）之间的相互转换。",
++        "en": "PDF and legacy DOC to TXT require poppler-utils and libreoffice-writer respectively. Use OCR for scanned PDFs. Supports converting between common audio/video (MP4, MOV, MP3, WAV), images (JPG, PNG, WEBP), and documents (Markdown, HTML, DOCX, PDF)."
+     },
+     "enabledByDefault": true,
+     "category": "File",
+@@ -118,6 +118,35 @@
+      */
+     async function convert_file(params) {
+         const { input_path, output_path, options } = params;
++        // Keep the input check, extraction and output in the same Ubuntu session.
++        if (/\.(pdf|doc)$/i.test(input_path) && /\.txt$/i.test(output_path)) {
++            const pdf = /\.pdf$/i.test(input_path);
++            const tool = pdf ? "pdftotext" : "libreoffice";
++            const pkg = pdf ? "poppler-utils" : "libreoffice-writer";
++            const quote = x => "'" + x.replace(/'/g, "'\\''") + "'";
++            const command = [
++                'src=' + quote(input_path), 'dst=' + quote(output_path),
++                'case "$src" in -*) src="./$src";; esac',
++                'test -f "$src" && test -r "$src" || { echo "Input unavailable in Ubuntu. Check the path and Android storage access."; exit 1; }',
++                'command -v ' + tool + ' >/dev/null || { echo "Missing ' + tool + '. Install ' + pkg + ' in Ubuntu."; exit 1; }',
++                'tmp=$(mktemp -- "$dst.XXXXXXXX") || exit 1',
++                'trap \'rm -f -- "$tmp"\' EXIT',
++                pdf ? 'pdftotext -layout -enc UTF-8 "$src" - > "$tmp" || exit 1' : [
++                    'work=$(mktemp -d /tmp/operit-doc.XXXXXXXXXX) || exit 1',
++                    'trap \'rm -f -- "$tmp"; rm -rf -- "$work"\' EXIT',
++                    'cp -- "$src" "$work/input.doc" || exit 1',
++                    'libreoffice "-env:UserInstallation=file://$work/profile" --headless --convert-to "txt:Text (encoded):UTF8" --outdir "$work" "$work/input.doc" || exit 1',
++                    'cat "$work/input.txt" > "$tmp" || exit 1'
++                ].join("\n"),
++                'grep -q "[^[:space:]]" "$tmp" || { echo "No text extracted. Use OCR for scanned pages."; exit 1; }',
++                pdf ? 'pages=$(tr -cd "\\014" < "$tmp" | wc -c); chars=$(LC_ALL=C tr -d "[:space:]" < "$tmp" | wc -c); if [ "$pages" -gt 0 ] && [ "$chars" -lt "$((pages * 10))" ]; then echo "Too little text per page. Use OCR for scanned pages."; exit 1; fi' : ':',
++                'test ! -d "$dst" && mv -f -- "$tmp" "$dst" || exit 1',
++                'if [ "$(wc -c < "$dst")" -lt 200 ]; then echo "Sparse text. Check scanned pages with OCR."; fi'
++            ].join("\n");
++            const result = await Tools.System.terminal.hiddenExec(command, {executorKey:"file_converter_text",timeoutMs:120000});
++            if (!result || result.exitCode !== 0) throw new Error(result?.output || result?.error || "No terminal result");
++            return {output_path, details:tool, terminal_output:result.output};
++        }
+         const fileExists = await Tools.Files.exists(input_path);
+         if (!fileExists.exists) {
+             throw new Error(`Input file not found: ${input_path}`);

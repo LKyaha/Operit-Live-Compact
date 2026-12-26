@@ -34,6 +34,10 @@ internal class LiveSpeed private constructor(
             val next = Entry(h.count + 1, continuation, r, waitMs)
             history.value = history.value + (chat to Stats(next.number, listOf(next) + h.recent.take(4)))
         }
+        // Keep the ring independent of request counters and completed-request averages.
+        data class Ring(val p: Double? = null, val d: Double? = null)
+        private val retained = mutableMapOf<String, Ring>()
+        @Synchronized fun ring(chat: String?) = retained[chat] ?: Ring()
         val rates = MutableStateFlow<Map<String, Rates>>(emptyMap())
         private var serialNumber = 0L
         @Synchronized fun start(chat: String?, stream: Boolean, continuation: Boolean = false, clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }): LiveSpeed? {
@@ -43,6 +47,7 @@ internal class LiveSpeed private constructor(
             if (map.size >= 64) {
                 val oldest = map.keys.first()
                 map.remove(oldest)
+                retained.remove(oldest)
                 history.value = history.value - oldest
             }
             map[chat] = Rates(id)
@@ -50,7 +55,13 @@ internal class LiveSpeed private constructor(
             return LiveSpeed(chat, stream, clock, id, continuation)
         }
         @Synchronized private fun put(chat: String, r: Rates) {
-            if (rates.value[chat]?.serial == r.serial) rates.value = rates.value + (chat to r)
+            if (rates.value[chat]?.serial != r.serial) return
+            rates.value = rates.value + (chat to r)
+            val old = ring(chat)
+            retained[chat] = Ring(
+                r.p?.takeIf { it.isFinite() && it >= 0.05 } ?: old.p,
+                r.d?.takeIf { it.isFinite() && it >= 0.05 } ?: old.d
+            )
         }
     }
 

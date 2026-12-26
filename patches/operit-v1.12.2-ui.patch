@@ -7,30 +7,43 @@
 +import androidx.compose.ui.semantics.contentDescription
  import com.ai.assistance.operit.R
  import com.ai.assistance.operit.data.preferences.CharacterCardManager
-@@ -179,6 +181,6 @@
+@@ -174,11 +176,17 @@
+             val lcChat by actualViewModel.currentChatId.collectAsState()
+             val lcReports by LiveCompactControl.reports.collectAsState()
+-            val allRates by LiveSpeed.rates.collectAsState()
+-            val rates = allRates[lcChat.orEmpty()]
++            val ringChat = lcChat
++            val rates = remember(ringChat) { mutableStateOf(LiveSpeed.ring(ringChat)) }
++            LaunchedEffect(ringChat) {
++                if (!ringChat.isNullOrBlank()) while (true) {
++                    kotlinx.coroutines.delay(1000L)
++                    rates.value = LiveSpeed.ring(ringChat)
++                }
++            }
+             val nativeBusy by actualViewModel.isSummarizing.collectAsState()
              val nativeEnabled by actualViewModel.enableSummary.collectAsState()
              Column {
 -                SpeedLine("P", rates?.p)
 -                SpeedLine("D", rates?.d)
-+                SpeedLine(stringResource(R.string.lc_prefill), rates?.p)
-+                SpeedLine(stringResource(R.string.lc_decode), rates?.d)
++                SpeedLine(stringResource(R.string.lc_prefill), rates.value.p)
++                SpeedLine(stringResource(R.string.lc_decode), rates.value.d)
              }
              val lcReport = lcReports[lcChat.orEmpty()]
-@@ -238,5 +240,5 @@
+@@ -238,5 +246,5 @@
                      Text(
                          text = if (busy) {
 -                            if (seconds.value == 0L) "压缩" else "${seconds.value}s"
 +                            if (seconds.value == 0L) "…" else "${seconds.value}s"
                          } else "${contextUsagePercentage.toInt()}",
                          style = MaterialTheme.typography.labelSmall,
-@@ -252,5 +254,5 @@
+@@ -252,5 +260,5 @@
                          onDismissRequest = { setShowDetailedStats(false) },
                          modifier =
 -                                Modifier.width(IntrinsicSize.Min)
 +                                Modifier.widthIn(max = 248.dp).width(IntrinsicSize.Max)
                                          .background(MaterialTheme.colorScheme.surface)
                  ) {
-@@ -258,28 +260,49 @@
+@@ -258,28 +266,34 @@
                      val canOptimize = !busy && !nativeBusy && recoveryChat.isNotBlank() && recoveryChat !in activeStreamingChatIds
                      val manual = LiveCompactControl.manual(context, recoveryChat)
 -                    DropdownMenuItem(
@@ -73,21 +86,6 @@
 +                                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 +                                HorizontalDivider(Modifier.padding(vertical = 2.dp))
 +                                SpeedHistory(summaries[recoveryChat])
-+                                HorizontalDivider(Modifier.padding(vertical = 2.dp))
-+                                Text(stringResource(when {
-+                                    nativeBusy -> R.string.lc_summary
-+                                    busy -> R.string.lc_busy
-+                                    recoveryChat in activeStreamingChatIds -> R.string.lc_stop
-+                                    lcEnabled -> R.string.lc_local
-+                                    nativeEnabled -> R.string.lc_native
-+                                    else -> R.string.lc_disabled
-+                                }), Modifier,
-+                                    style = MaterialTheme.typography.labelSmall)
-+                                if (lcReport != null) Text(
-+                                    lcReport.status?.let { LiveCompactControl.render(context, it) }
-+                                        ?: (stringResource(R.string.lc_busy) + " " + seconds.value + "s"),
-+                                    Modifier,
-+                                    style = MaterialTheme.typography.bodySmall)
 +                            }
 +                        }
                      )
@@ -99,7 +97,7 @@
 +                        text = { Text(stringResource(R.string.lc_restore)) },
                          enabled = canOptimize,
                          onClick = {
-@@ -288,45 +311,4 @@
+@@ -288,78 +302,27 @@
                          }
                      )
 -                    if (lcReport != null) DropdownMenuItem(
@@ -143,11 +141,12 @@
 -                            enabled = false
 -                    )
 -                    
-                 }
-             }
-@@ -335,31 +317,21 @@
- }
-
+-                }
+-            }
+-        }
+-    }
+-}
+-
 -private fun speedText(value: Double?, compact: Boolean = false): String {
 -    val number = when {
 -        value == null -> "—"
@@ -156,8 +155,12 @@
 -        else -> String.format(java.util.Locale.ROOT, "%.1f", value)
 -    }
 -    return number
--}
--
++                }
++            }
++        }
++    }
+ }
+
  @Composable
  private fun SpeedHistory(stats: LiveSpeed.Stats?) {
 -    Column(Modifier.width(280.dp).padding(horizontal = 14.dp, vertical = 6.dp),
@@ -192,7 +195,7 @@
 +        Text(LiveSpeed.display(value, false) + " tok/s", Modifier.padding(start = 24.dp))
      }
  }
-@@ -367,11 +339,12 @@
+@@ -367,11 +330,12 @@
  @Composable
  private fun SpeedLine(label: String, value: Double?) {
 -    val width = with(androidx.compose.ui.platform.LocalDensity.current) { 54.sp.toDp() }

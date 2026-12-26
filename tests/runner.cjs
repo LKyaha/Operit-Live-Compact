@@ -28,6 +28,9 @@ async function main(){
     assert.notEqual(shell(venv+"/bin/python -m pip --version").exitCode,0);
     fs.writeFileSync(venv+"/keep.txt","keep");
     const results=[];
+    const start=commands.length;
+    const probePython=await invoke("run_python",{script:"print(\"it's ready\")\n# EOF"});
+    results.push(["pip-free Python in one call",probePython.success && probePython.data==="it's ready" && commands.length===start+1]);
     let r=await invoke("install_python_packages",{packages:"pip>=20"});
     results.push(["pip repair + constraints",r.success && fs.existsSync(venv+"/keep.txt") && !fs.existsSync(home+"/=20")]);
     r=await invoke("run_python",{script:'import sys, os, pip, shutil; assert os.environ["VIRTUAL_ENV"]==sys.prefix and shutil.which("python").startswith(sys.prefix); print("0 failed",sys.prefix)'});
