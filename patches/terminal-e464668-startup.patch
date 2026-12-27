@@ -23,7 +23,7 @@
 +        } finally {
 +            tmp.delete()
          }
-@@ -1377,4 +1387,6 @@
+@@ -1377,9 +1387,11 @@
      ): HiddenExecResult {
 -        val initialized = initializeEnvironment()
 -        if (!initialized) {
@@ -32,7 +32,9 @@
 +        }
 +        if (provider == null) {
              return HiddenExecResult(
-@@ -1383,3 +1395,3 @@
+-                output = "",
++                output = "Ubuntu initialization failed. Command was not started.",
+                 exitCode = -1,
                  state = HiddenExecResult.State.SHELL_START_FAILED,
 -                error = "Terminal environment initialization failed"
 +                error = "Terminal initialization failed or exceeded 45 seconds. Command was not started."
@@ -44,18 +46,69 @@
              command = command,
 --- a/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
 +++ b/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
-@@ -125,3 +125,9 @@
+@@ -53,3 +53,5 @@
+     private val hiddenExecShells = ConcurrentHashMap<String, HiddenExecShell>()
+-    private val hiddenExecShellMutex = Mutex()
++    // A stalled login must not hold up unrelated tools. Limit lock lifetime to active callers.
++    private class StartupGate(val mutex: Mutex = Mutex(), var users: Int = 0)
++    private val startupGates = mutableMapOf<String, StartupGate>()
+     private val hiddenExecScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+@@ -125,3 +127,10 @@
              try {
 -                getOrCreateHiddenExecShell(executorKey)
 +                withTimeoutOrNull(45000L) { getOrCreateHiddenExecShell(executorKey) }
 +                    ?: return HiddenExecResult(
-+                        output = "", exitCode = -1, state = HiddenExecResult.State.TIMEOUT,
++                        output = "Ubuntu shell startup timed out before execution. Avoid repeated retries.",
++                        exitCode = -1, state = HiddenExecResult.State.SHELL_START_FAILED,
 +                        error = "Terminal startup exceeded 45 seconds. Command was not started."
 +                    )
 +            } catch (e: kotlinx.coroutines.CancellationException) {
 +                throw e
              } catch (e: Exception) {
-@@ -248,8 +254,16 @@
+@@ -129,3 +138,3 @@
+                 return HiddenExecResult(
+-                    output = "",
++                    output = "Ubuntu shell could not start. No command was executed.",
+                     exitCode = -1,
+@@ -186,20 +195,19 @@
+     private suspend fun getOrCreateHiddenExecShell(executorKey: String): HiddenExecShell {
+-        hiddenExecShells[executorKey]?.let { existing ->
+-            if (existing.process.isAlive) {
+-                return existing
+-            }
+-            closeHiddenExecShell(executorKey)
+-        }
+-
+-        return hiddenExecShellMutex.withLock {
+-            hiddenExecShells[executorKey]?.let { existing ->
+-                if (existing.process.isAlive) {
+-                    return@withLock existing
+-                }
+-                closeHiddenExecShell(executorKey)
+-            }
+-
+-            val created = createHiddenExecShell(executorKey)
+-            hiddenExecShells[executorKey] = created
+-            created
++        val gate = synchronized(startupGates) {
++            startupGates.getOrPut(executorKey) { StartupGate() }.also { it.users++ }
++        }
++        try {
++            return gate.mutex.withLock {
++                val existing = hiddenExecShells[executorKey]
++                if (existing != null && existing.process.isAlive) return@withLock existing
++                if (existing != null) closeHiddenExecShell(executorKey)
++                val shell = createHiddenExecShell(executorKey)
++                hiddenExecShells[executorKey] = shell
++                shell
++            }
++        } finally {
++            synchronized(startupGates) {
++                gate.users--
++                if (gate.users == 0) startupGates.remove(executorKey)
++            }
+         }
+@@ -248,8 +256,16 @@
 
 -        val readyResult = awaitHiddenExecReady(shell)
 -        if (!readyResult.isOk) {
@@ -70,8 +123,8 @@
 +            }
 +        } catch (failure: Throwable) {
 +            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-+                runCatching { process.destroy() }
 +                runCatching { shell.writer.close() }
++                runCatching { process.destroy() }
 +                readJob.cancel()
 +                outputChannel.close()
 +            }
