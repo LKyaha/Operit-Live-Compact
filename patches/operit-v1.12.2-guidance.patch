@@ -42,7 +42,7 @@
 +        if (system < 0) return prepared
 +        val guidance = "工具使用：优先选择可靠高效的已授权工具。缺依赖时先检查当前运行环境，按需从可信软件源安装并验证，再重试一次。" +
 +            "遵守用户限制和权限确认，禁止绕过授权。Python 和 Node 库用 code_runner 对应安装工具。" +
-+            "文档优先直接读取或用 file_converter 一次转 TXT（PDF、DOC 自动补依赖），扫描件用 OCR。" +
++            "检索旧 .doc 或长 PDF 时先用 file_converter:convert_file 一次转为新 TXT（自动补依赖），扫描件用 OCR。长文查全或汇总时，转换后直接 use_package 加载 code_runner，用 run_python 一次遍历全文，输出匹配字段和合计，避免整篇回读或逐段试探。用户未要求位置时省略行号；需要定位时用 enumerate(f, 1)，逐项照抄脚本返回的 TXT 行号，不得推测或当成原件页码、行号。" +
 +            "大文本用一次脚本批量检索、计算并返回带位置的证据，避免逐行终端调用。失败时换方法并说明实际阻碍。"
 +        val original = prepared[system]
 +        if (original.content.contains(guidance)) return prepared
