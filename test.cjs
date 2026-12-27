@@ -239,6 +239,78 @@ async function run(){
     for (const unsafe of [fail,xml("<image>"+body),xml(body+"<meta>")]) {
         assert.equal(await invoke({...recent,preparedHistory:[user("now"),result(unsafe)]}),null);
     }
+    // Independent runtimes exchange opaque receipts. Rebuilding, paging and
+    // previewing the same history must not create additional learning steps.
+    {
+        const store=require("./archive.js");
+        const id="feedback";
+        const event={chatId:id,metadata:{lcPreset:"experimental",lcWindow:4096,lcPressure:true},
+            preparedHistory:[user("first"),result(long)]};
+        const first=await invoke(event);
+        const key=first.preparedHistory[1].content.match(/LC#(\w+)/)[1];
+        const a=await store.getPolicy(id);
+        assert.equal(a.pending.length,1);
+        assert.equal(a.preset,"experimental");
+        await store.recall(id,{action:"index"});
+        await store.recall(id,{action:"find",query:"absent"});
+        await invoke({...event,rawInput:"/lc-read "+key},estimate);
+        assert.deepEqual(await store.receipts(id),[]);
+        for(const offset of [0,3500]) await store.recall(id,{action:"read",id:key,offset});
+        await invoke(event,estimate);
+        assert.deepEqual(await store.getPolicy(id),a);
+        await invoke(event);
+        const b=await store.getPolicy(id);
+        assert.equal(b.reads,1);
+        assert.equal(b.pending.length,0);
+        assert(b.est.offloadAlpha>a.est.offloadAlpha);
+        assert(b.est.tau>a.est.tau);
+        assert(!JSON.stringify(b).includes("MIDDLE"));
+        await invoke(event);
+        assert.equal((await store.getPolicy(id)).reads,1);
+        assert.deepEqual(await store.receipts("unrelated"),[]);
+        const settings={chatId:"options",preparedHistory:[user("prompt")]};
+        await invoke({...settings,rawInput:"/lc-preset paper-v1"});
+        await invoke({...settings,rawInput:"/lc-rates 10 2 15"});
+        await invoke({...settings,rawInput:"/lc-freeze"});
+        assert.equal((await store.getPolicy("options")).freeze,true);
+        const fresh=()=>{delete require.cache[require.resolve("./policy.js")];return require("./policy.js")};
+        const cold=fresh(), state=await cold.prepare("options","",false,{});
+        assert.equal(state.preset,"paper-v1");
+        assert.equal(state.freeze,true);
+        assert.deepEqual(state.rates,[10,2,15]);
+        await invoke({...settings,rawInput:"/lc-disable"});
+        assert((await store.getPolicy("options")).disabled);
+        await invoke({...settings,rawInput:"/lc-enable"});
+        const enabled=await store.getPolicy("options");
+        assert(!enabled.disabled && enabled.freeze && enabled.override==="paper-v1");
+        await invoke({...settings,rawInput:"/lc-resume"});
+        for(let i=0;i<21;i++) await store.save("options","phase","needle "+i);
+        await assert.rejects(store.recall("options",{action:"find",query:"needle"}),/LC_REFINE/);
+        await invoke({...settings,rawInput:"/lc-preset default"});
+        await invoke({...settings,rawInput:"/lc-rates default"});
+        const page=await store.recall("options",{action:"find",query:"needle"});
+        assert(page.truncated && page.hits.length===20 && page.next===20);
+        assert.equal((await store.recall("options",{action:"find",query:"needle",offset:page.next})).hits.length,1);
+        const option=await fresh().prepare("options","",false,{});
+        assert.equal(option.preset,"latest");
+        assert(!option.freeze && !option.rates);
+        const cfg=policy.analyze(h,policy.session("card","",true,{lcModel:"gpt-5.4"}),true).controller.cfg;
+        assert.deepEqual(cfg.rates,[2.5,0.25,15]);
+        assert.equal(cfg.cliff,272000);
+        const proxy=policy.analyze(h,policy.session("proxy","",true,{lcModel:"proxy/gpt-5.4"}),true);
+        assert.deepEqual(proxy.controller.cfg.rates,[1,1,1]);
+        const sample={total:20000,target:60000,decision:{},controller:{cfg:{rates:[10,1,15],usableWindow:100000}}};
+        const suffix=[answer("x".repeat(79980))];
+        assert(policy.deferRewrite(sample,suffix,0,19900,false,{}));
+        assert(!policy.deferRewrite(sample,suffix,0,19900,true,{}));
+        assert(!policy.deferRewrite(sample,suffix,0,19900,false,{lcContinuation:true}));
+        assert(!policy.deferRewrite(sample,suffix,0,10000,false,{}));
+        const coldRead=await fresh().prepare(id,"",false,event.metadata);
+        const restored=policy.analyze(event.preparedHistory,coldRead,false);
+        assert.equal(restored.feedback.reads,1);
+        assert.equal(restored.controller.est.tau,b.est.tau);
+        console.log("Feedback, restart, controls, rates and search passed");
+    }
     Tools.Chat.call=async()=>{throw Error("offline")};
     assert((await invoke(base)).preparedHistory[1].content.includes("模型阶段摘要"));
     assert.deepEqual((await invoke({...ai,chatId:"offline"})).preparedHistory,local);

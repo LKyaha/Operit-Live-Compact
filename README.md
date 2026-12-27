@@ -2,7 +2,7 @@
 
 为 Operit AI 的长对话和连续工具调用节省上下文。Live Compact 把冗长的工具结果和已完成的对话阶段存到本机，发给模型时只保留摘录。需要细节时，模型可以用 `live_compact` 在当前会话的归档中搜索原文。聊天记录保持原样。
 
-**[下载 Android 测试版 · 查看更新日志](https://github.com/LKyaha/Operit-Live-Compact/releases)**　[下载独立插件](https://github.com/LKyaha/Operit-Live-Compact/raw/refs/heads/main/Operit-Live-Compact-0.4.3.toolpkg)　[使用与开发指南](GUIDE.md)
+**[下载 Android 测试版 · 查看更新日志](https://github.com/LKyaha/Operit-Live-Compact/releases)**　[下载独立插件](https://github.com/LKyaha/Operit-Live-Compact/raw/refs/heads/main/Operit-Live-Compact-0.4.4.toolpkg)　[使用与开发指南](GUIDE.md)
 
 ## 选哪个版本
 
@@ -26,7 +26,7 @@
 
 ## 项目进展
 
-[查看与 DSH Live Compact 1.3.2 的逐项差异](PORTING.md)。三种预设均已接入，真实回读反馈、缓存成本保护和跨段摘要编辑尚未完整移植。
+[查看与 DSH Live Compact 1.3.2 的逐项差异](PORTING.md)。三种预设已接入回读反馈和会话级控制。缓存重写采用本地估算，跨段摘要编辑尚未移植。
 
 | 模块 | 当前状态 |
 | --- | --- |

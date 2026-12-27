@@ -23,7 +23,8 @@ exports.context = async function(params) {
     try {
         const data = await archive.recall(getChatId(),params);
         complete({success:true, historicalData:data});
-    } catch (_) {
+    } catch (error) {
+        if (error.message==="LC_REFINE") return complete({success:false,message:"匹配超过 20 条，请缩小查询范围。More than 20 matches. Narrow the query."});
         complete({success:false,message:"当前会话无可用记录，或参数、文件访问异常。"});
     }
 };

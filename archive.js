@@ -94,9 +94,12 @@ async function recall(chat, params) {
     const q = String(params.query || "").toLowerCase().slice(0,128);
     const files = (await Tools.Files.list(folder(chat))).entries.map(e => e.name)
         .filter(n => /^[0-9a-f]{16}\.json$/.test(n)).sort();
+    const search=params.action==="find" && !!q.trim();
+    const paper=search && (await exports.getPolicy(chat)).preset==="paper-v1";
+    const limit=search ? (paper ? 21 : 20) : 8;
     const hits = [];
     let skipped = 0, i = offset;
-    for (; i < Math.min(files.length,offset+20) && hits.length < 8; i++) {
+    for (; i < Math.min(files.length,offset+(search ? 64 : 20)) && hits.length < limit; i++) {
         try {
             const row = await load(chat, files[i].slice(0,16));
             if (params.action === "index") {
@@ -108,6 +111,9 @@ async function recall(chat, params) {
                 preview:row.text.slice(Math.max(0,at-80),at+160)});
         } catch (_) { skipped++; }
     }
+    if (paper && hits.length>20) throw Error("LC_REFINE");
+    if (search && !paper && hits.length===20) return {hits,skipped,truncated:true,
+        hint:"已达 20 条，请缩小查询范围或用 next 翻页。Narrow the query or follow next.",next:i<files.length ? i : null};
     return {hits,skipped,next:i < files.length ? i : null};
 }
 // Keep model-generated summaries separate from the immutable source records.
@@ -131,6 +137,46 @@ async function cachedSummary(chat,id,question,generate) {
 }
 exports.cachedSummary = cachedSummary;
 exports.save = save;
-exports.recall = recall;
+
 exports.boundary = boundary;
 exports.label = label;
+
+// The hook and the recall tool may run in separate JS contexts. Exchange only
+// identifiers and counters, never conversation text, via per-chat files.
+async function readState(chat,name) {
+    try {
+        const path=folder(chat)+"/"+name+".json";
+        if (!(await Tools.Files.exists(path)).exists) return {};
+        const raw=(await Tools.Files.read(path)).content;
+        if (raw.length>131072) return {};
+        const data=JSON.parse(raw);
+        return data?.chat===chat ? data : {};
+    } catch (_) { return {}; }
+}
+async function writeState(chat,name,data) {
+    try {
+        const dir=folder(chat);
+        await Tools.Files.mkdir(dir,true);
+        const r=await Tools.Files.write(dir+"/"+name+".json",JSON.stringify({...data,chat}),false);
+        return r?.success!==false;
+    } catch (_) { return false; }
+}
+exports.getPolicy = chat=>readState(chat,"policy-v2");
+exports.putPolicy = (chat,data)=>writeState(chat,"policy-v2",data);
+exports.receipts = async chat=>{
+    const rows=(await readState(chat,"reads-v1")).rows;
+    return Array.isArray(rows) ? rows.filter(r=>typeof r==="string" && /^[a-f0-9]{16}:[a-f0-9]{16}$/.test(r)).slice(-256) : [];
+};
+exports.recall = async (chat,params,estimate=false)=>{
+    const result=await recall(chat,params);
+    if (estimate || params.action==="index") return result;
+    const ids=params.action==="read" ? (result.text && result.kind!=="official" ? [result.id] : []) :
+        (String(params.query||"").trim() ? result.hits.filter(h=>h.kind!=="official").map(h=>h.id) : []);
+    if (ids.length) {
+        const prev=await exports.receipts(chat);
+        const nonce=label(Date.now()+"-"+Math.random());
+        const rows=prev.concat(ids.map(id=>nonce+":"+id)).slice(-256);
+        await writeState(chat,"reads-v1",{rows});
+    }
+    return result;
+};

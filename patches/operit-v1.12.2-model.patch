@@ -1,0 +1,42 @@
+--- a/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
++++ b/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+@@ -427,4 +427,5 @@
+         val executionId: Int,
+         var lcWindowUsed: Long = 0L,
++        var lcModel: String = "",
+         var lcTerminalRuns: Int = 0,
+         var lcTruncated: Boolean = false,
+@@ -948,5 +949,5 @@
+                     processedInput = finalProcessedInput,
+                     preparedHistory = finalPreparedHistory,
+-                    metadata = beforeFinalizeContext.metadata + ("lcWindow" to
++                    metadata = beforeFinalizeContext.metadata + ("lcModel" to serviceForFunction.providerModel.substringAfter(':')) + ("lcWindow" to
+                         ((if (modelConfig.enableMaxContextMode) modelConfig.maxContextLength else modelConfig.contextLength) * 1024).toInt())
+                 ),
+@@ -1116,4 +1117,5 @@
+                     // 获取对应功能类型的AIService实例
+                     val serviceForFunction = modelSnapshot.service
++                    execContext.lcModel = serviceForFunction.providerModel.substringAfter(':')
+                     val tAfterGetService = messageTimingNow()
+                     AppLogger.d(TAG, "sendMessage本地耗时: getAIServiceForFunction=${tAfterGetService - tAfterModelParams}ms")
+@@ -1169,5 +1171,5 @@
+                                 processedInput = finalProcessedInput,
+                                 preparedHistory = finalPreparedHistory,
+-                                metadata = beforeFinalizeContext.metadata + ("lcWindow" to maxTokens)
++                                metadata = beforeFinalizeContext.metadata + mapOf("lcWindow" to maxTokens, "lcModel" to execContext.lcModel)
+                             )
+                         )
+@@ -2084,5 +2086,5 @@
+                             functionType = functionType.name, promptFunctionType = promptFunctionType.name,
+                             preparedHistory = context.conversationHistory.toList(),
+-                            metadata = mapOf("lcContinuation" to true, "lcWarm" to true, "lcWindow" to maxTokens)
++                            metadata = mapOf("lcContinuation" to true, "lcModel" to context.lcModel, "lcWarm" to true, "lcWindow" to maxTokens)
+                         )
+                     )
+@@ -2388,5 +2390,5 @@
+                         promptFunctionType = promptFunctionType.name,
+                         preparedHistory = context.conversationHistory.toList(),
+-                        metadata = mapOf("lcContinuation" to true, "lcWindow" to maxTokens)
++                        metadata = mapOf("lcContinuation" to true, "lcModel" to context.lcModel, "lcWindow" to maxTokens)
+                     )
+                 )

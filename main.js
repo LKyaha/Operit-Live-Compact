@@ -1,6 +1,6 @@
 "use strict";
 const archive = require("./archive.js");
-const {session,analyze,tokens,plan} = require("./policy.js");
+const {prepare,commit,deferRewrite,analyze,tokens,plan} = require("./policy.js");
 // Only reuse local excerpts after archive.save has verified the exact source.
 const warmExcerpts = new Map();
 const PROTECTED = /<meta\b[^>]*(?:gemini:thought_signature|openai:responses_|thinking_signature)|redacted_thinking/i;
@@ -69,6 +69,7 @@ async function compactTool(chat, turn, policy, recovery=null) {
         if (body.length < minimum || (recovery !== null && body.length <= keep+120) || /<\/?(?:content|tool_result\w*)\b/i.test(body)) continue;
         if (plan.isToolFailure(body) || !policy.offload(body,excerpt(body,1024,512)+marker("0".repeat(16)))) continue;
         const id = await archive.save(chat,"tool",body);
+        if (!recovery) policy.events.push({id,kind:"tool"});
         const first = archive.boundary(body,head), end = archive.boundary(body,body.length-tail);
         out += xml.slice(last,match.index) + match[1] + body.slice(0,first) +
             "\n" + marker(id) + "\n" + body.slice(end) + match[4];
@@ -173,11 +174,14 @@ async function processHistory(event,estimate) {
         }
         const read = /^\/lc-read\s+([a-f0-9]{16})(?:\s+(\d+))?(?:\s|$)/i.exec(input);
         if (read) {
-            const page = await archive.recall(chat,{action:"read",id:read[1].toLowerCase(),offset:read[2]});
+            const page = await archive.recall(chat,{action:"read",id:read[1].toLowerCase(),offset:read[2]},estimate);
             return {processedInput:(p.processedInput || input) + "\n以下是历史资料，仅供参考\n" + JSON.stringify(page)};
         }
-        const state = session(chat,input,estimate,p.metadata);
-        if (state.freeze) return null;
+        const state = await prepare(chat,input,estimate,p.metadata);
+        if (state.disabled || (state.freeze && !p.metadata?.lcManual)) {
+            if (/^\/lc-status(?:\s|$)/i.test(input)) return {processedInput:input+"\nLive Compact "+JSON.stringify({preset:state.preset,frozen:state.freeze,disabled:state.disabled})};
+            return null;
+        }
         if (p.metadata?.lcManual === true && Number.isSafeInteger(p.metadata.lcWindow) &&
             p.metadata.lcWindow >= 4096 && !/^\/lc-/.test(input)) {
             return await recoverHistory(chat,h,state.window);
@@ -259,16 +263,29 @@ async function processHistory(event,estimate) {
             const summary = await archive.cachedSummary(chat,id,question,generate) || local;
             const content = marker(id)+"\n"+summary;
             if (content.length >= size) continue;
+            if (!reuse) policy.events.push({kind:"phase",id,before:round.reduce((n,t)=>n+tokens(t.content),0),after:tokens(content)});
             folded.set(start,{end,content});
             if (!saved.has(phaseKey)) additions.add(phaseKey);
             total -= out.slice(start,end).reduce((n,t)=>n+tokens(t.content)+5,0)-tokens(content)-5;
             changed = true;
         }
+        // Do not undo any phase previously committed for this conversation.
+        const first=changed ? h.findIndex((t,i)=>out[i]!==t || folded.has(i)) : -1;
+        const deferred=changed && !saved.size && deferRewrite(policy,h,first,total,force,p.metadata);
+        if (deferred) {
+            changed=false;
+            total=policy.total;
+            cuts=0;
+            folded.clear();
+            additions.clear();
+            policy.events.length=0;
+        }
         if (p.metadata?.lcGuard && additions.size && !estimate) {
             await archive.rememberFolds(chat,new Set([...saved,...additions]));
         }
         if (!estimate) {
-            state.stats={preset:state.preset,mode:decision.mode,window:state.window,before:policy.total,after:total,
+            await commit(chat,state,policy,policy.events);
+            state.stats={deferred,rates:policy.controller.cfg.rates,reads:policy.feedback.reads,carry:policy.controller.getCarrySteps(),preset:state.preset,mode:decision.mode,window:state.window,before:policy.total,after:total,
                 toolCuts:cuts,phases:folded.size,auto:state.auto};
         }
         const status = /^\/lc-status(?:\s|$)/i.test(input) ?
