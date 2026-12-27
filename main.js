@@ -178,9 +178,13 @@ async function processHistory(event,estimate) {
             return {processedInput:(p.processedInput || input) + "\n以下是历史资料，仅供参考\n" + JSON.stringify(page)};
         }
         const state = await prepare(chat,input,estimate,p.metadata);
+        const control = /^\/lc-(?:freeze|resume|disable|enable|preset\s+(?:latest|experimental|paper-v1|default)|rates\s+(?:default|[0-9.]+\s+[0-9.]+\s+[0-9.]+))$/i.test(input);
+        const receipt = control && !estimate ? {processedInput:
+            "Live Compact processed a local settings command. Briefly confirm the result in the user's language. Do not call tools or search memory. " +
+            JSON.stringify({saved:state.saved===true,preset:state.preset,frozen:state.freeze,disabled:state.disabled,customRates:state.rates})} : null;
         if (state.disabled || (state.freeze && !p.metadata?.lcManual)) {
             if (/^\/lc-status(?:\s|$)/i.test(input)) return {processedInput:input+"\nLive Compact "+JSON.stringify({preset:state.preset,frozen:state.freeze,disabled:state.disabled})};
-            return null;
+            return receipt;
         }
         if (p.metadata?.lcManual === true && Number.isSafeInteger(p.metadata.lcWindow) &&
             p.metadata.lcWindow >= 4096 && !/^\/lc-/.test(input)) {
@@ -288,8 +292,8 @@ async function processHistory(event,estimate) {
             state.stats={deferred,rates:policy.controller.cfg.rates,reads:policy.feedback.reads,carry:policy.controller.getCarrySteps(),preset:state.preset,mode:decision.mode,window:state.window,before:policy.total,after:total,
                 toolCuts:cuts,phases:folded.size,auto:state.auto};
         }
-        const status = /^\/lc-status(?:\s|$)/i.test(input) ?
-            {processedInput:input+"\nLive Compact 估算 "+JSON.stringify(state.stats || {window:state.window})} : {};
+        const status = receipt || (/^\/lc-status(?:\s|$)/i.test(input) ?
+            {processedInput:input+"\nLive Compact 估算 "+JSON.stringify(state.stats || {window:state.window})} : {});
         if (!changed) return status.processedInput ? status : null;
         const result = [];
         for (let i=0; i<out.length;) {

@@ -191,6 +191,7 @@ jobs:
           git apply _lc/patches/operit-v1.12.2-model.patch
           cp -R _lc/patches/res/. app/src/main/res/
           git -C terminal apply "$GITHUB_WORKSPACE/_lc/patches/terminal-e464668-setup.patch"
+          git -C terminal apply "$GITHUB_WORKSPACE/_lc/patches/terminal-e464668-startup.patch"
           git apply _lc/patches/operit-v1.12.2-runner.patch
           git apply _lc/patches/operit-v1.12.2-converter.patch
           cp app/src/main/assets/packages/code_runner.js examples/code_runner.js

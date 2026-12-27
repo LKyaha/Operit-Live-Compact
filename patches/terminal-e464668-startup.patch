@@ -1,0 +1,79 @@
+--- a/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt
++++ b/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt
+@@ -549,3 +549,3 @@
+                     val startScript = generateStartScript()
+-                    File(filesDir, "common.sh").writeText(startScript.replace("\r\n", "\n").replace("\r", "\n"))
++                    publishStartScript(startScript.replace("\r\n", "\n").replace("\r", "\n"))
+                     true
+@@ -580,3 +580,3 @@
+                     val startScript = generateStartScript()
+-                    File(filesDir, "common.sh").writeText(startScript.replace("\r\n", "\n").replace("\r", "\n"))
++                    publishStartScript(startScript.replace("\r\n", "\n").replace("\r", "\n"))
+
+@@ -769,2 +769,12 @@
+             throw e
++        }
++    }
++
++    private fun publishStartScript(script: String) {
++        val tmp = File.createTempFile("common-", ".sh", filesDir)
++        try {
++            tmp.writeText(script)
++            android.system.Os.rename(tmp.absolutePath, File(filesDir, "common.sh").absolutePath)
++        } finally {
++            tmp.delete()
+         }
+@@ -1377,4 +1387,6 @@
+     ): HiddenExecResult {
+-        val initialized = initializeEnvironment()
+-        if (!initialized) {
++        val provider = withTimeoutOrNull(45000L) {
++            if (initializeEnvironment()) getTerminalProvider() else null
++        }
++        if (provider == null) {
+             return HiddenExecResult(
+@@ -1383,3 +1395,3 @@
+                 state = HiddenExecResult.State.SHELL_START_FAILED,
+-                error = "Terminal environment initialization failed"
++                error = "Terminal initialization failed or exceeded 45 seconds. Command was not started."
+             )
+@@ -1387,3 +1399,3 @@
+
+-        return getTerminalProvider().executeHiddenCommand(
++        return provider.executeHiddenCommand(
+             command = command,
+--- a/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
++++ b/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
+@@ -125,3 +125,9 @@
+             try {
+-                getOrCreateHiddenExecShell(executorKey)
++                withTimeoutOrNull(45000L) { getOrCreateHiddenExecShell(executorKey) }
++                    ?: return HiddenExecResult(
++                        output = "", exitCode = -1, state = HiddenExecResult.State.TIMEOUT,
++                        error = "Terminal startup exceeded 45 seconds. Command was not started."
++                    )
++            } catch (e: kotlinx.coroutines.CancellationException) {
++                throw e
+             } catch (e: Exception) {
+@@ -248,8 +254,16 @@
+
+-        val readyResult = awaitHiddenExecReady(shell)
+-        if (!readyResult.isOk) {
+-            closeHiddenExecShell(executorKey)
+-            throw IllegalStateException(
++        // This shell is not in hiddenExecShells until startup succeeds.
++        try {
++            val readyResult = awaitHiddenExecReady(shell)
++            check(readyResult.isOk) {
+                 readyResult.error.ifBlank { "Hidden exec shell did not become ready" }
+-            )
++            }
++        } catch (failure: Throwable) {
++            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
++                runCatching { process.destroy() }
++                runCatching { shell.writer.close() }
++                readJob.cancel()
++                outputChannel.close()
++            }
++            throw failure
+         }

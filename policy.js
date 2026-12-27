@@ -112,7 +112,7 @@ exports.prepare = async (chat,input,estimate,meta)=>{
     state.receipts=await archive.receipts(chat);
     if (saved.preset && saved.preset!==state.preset) state.snapshot.cursor=state.receipts[state.receipts.length-1];
     if (!estimate && (command || price || toggle || /^\/lc-(freeze|resume)(?:\s|$)/i.test(input))) {
-        await archive.putPolicy(chat,{...state.snapshot,override,rates:state.rates,disabled:state.disabled,freeze:state.freeze,preset:state.preset});
+        state.saved=await archive.putPolicy(chat,{...state.snapshot,override,rates:state.rates,disabled:state.disabled,freeze:state.freeze,preset:state.preset});
     }
     return state;
 };

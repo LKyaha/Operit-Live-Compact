@@ -178,7 +178,7 @@ async function run(){
     const size=history=>history.reduce((s,t)=>s+t.content.length,0);
     assert(size(shrunk)<size(many)*0.8);
     console.log("Regression • chain",size(chain),size(chainOut),"• chat",size(many),size(shrunk));
-    assert.equal(await invoke({...longChat,rawInput:"/lc-freeze"}),null);
+    assert.match((await invoke({...longChat,rawInput:"/lc-freeze"})).processedInput, /"frozen":true/);
     assert.equal(await invoke(longChat),null);
     assert((await invoke({...longChat,rawInput:"/lc-resume"})).preparedHistory);
     assert((await invoke({...longChat,rawInput:"/lc-status"})).processedInput.includes("phases"));
@@ -269,7 +269,9 @@ async function run(){
         assert.equal((await store.getPolicy(id)).reads,1);
         assert.deepEqual(await store.receipts("unrelated"),[]);
         const settings={chatId:"options",preparedHistory:[user("prompt")]};
-        await invoke({...settings,rawInput:"/lc-preset paper-v1"});
+        const receipt=await invoke({...settings,rawInput:"/lc-preset paper-v1"});
+        assert.match(receipt.processedInput, /"saved":true,"preset":"paper-v1"/);
+        assert.match(receipt.processedInput, /Do not call tools/);
         await invoke({...settings,rawInput:"/lc-rates 10 2 15"});
         await invoke({...settings,rawInput:"/lc-freeze"});
         assert.equal((await store.getPolicy("options")).freeze,true);
