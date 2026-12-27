@@ -9,6 +9,7 @@ on:
       - 'scripts/clone.py'
       - 'scripts/stable.py'
       - 'patches/**'
+      - 'tests/tool-guidance.cjs'
       - '*.js'
       - 'vendor/**'
       - 'manifest.json'
@@ -195,6 +196,7 @@ jobs:
           cp app/src/main/assets/packages/file_converter.js examples/file_converter.js
           node --check app/src/main/assets/packages/code_runner.js
           node --check app/src/main/assets/packages/file_converter.js
+          node _lc/tests/tool-guidance.cjs
           node _lc/tests/converter.cjs app/src/main/assets/packages/file_converter.js
           sha256sum app/src/main/assets/packages/code_runner.js > "$RUNNER_TEMP/runner.sha256"
           cp _lc/patches/LiveSpeed.kt app/src/main/java/com/ai/assistance/operit/api/chat/LiveSpeed.kt

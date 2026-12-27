@@ -190,8 +190,8 @@
 +        val batchHint = if (context.lcTerminalRuns >= 3 && !isSubTask) {
 +            context.lcTerminalRuns = 0
 +            "\n" + ConversationMarkupManager.createWarningStatus(
-+                "For document reading, stop line-by-line terminal calls. Prefer local read_file, " +
-+                "file_converter:convert_file to TXT once, or one batched Python search returning only matching sections. " +
++                "Repeated terminal calls detected. If these operations are related, " +
++                "batch them where safe and return only the relevant output. " +
 +                "Use only authorized tools. Do not repeat successful calls.")
 +        } else ""
 +

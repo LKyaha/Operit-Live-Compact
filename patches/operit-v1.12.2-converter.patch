@@ -11,6 +11,17 @@
      },
      "enabledByDefault": true,
      "category": "File",
+@@ -16,8 +16,8 @@
+         {
+             "name": "convert_file",
+             "description": {
+-                "zh": "调用 FFmpeg、ImageMagick 和 Pandoc 等外部命令行工具，转换文件的格式。支持音视频、图像和文档等多种类型。如果检测到工具未安装，会尝试自动安装。",
+-                "en": "Convert files using external CLI tools such as FFmpeg, ImageMagick, and Pandoc. Supports audio/video, images, and documents. If a required tool is missing, it will attempt to install it automatically."
++                "zh": "检索旧 DOC 或长 PDF 时，一次转为新的 TXT，保留原件。长文本查全或汇总可用已授权的 code_runner:run_python 一次遍历，避免逐段回读。扫描件用 OCR。调用 FFmpeg、ImageMagick 和 Pandoc 等外部命令行工具，转换文件的格式。支持音视频、图像和文档等多种类型。如果检测到工具未安装，会尝试自动安装。",
++                "en": "For legacy DOC or long PDF searches, convert once to a new TXT and preserve the source. If authorized, use code_runner:run_python for a single pass over the TXT. Use OCR for scans. Convert files using external CLI tools such as FFmpeg, ImageMagick, and Pandoc. Supports audio/video, images, and documents. If a required tool is missing, it will attempt to install it automatically."
+             },
+             "parameters": [
+                 { "name": "input_path", "description": { "zh": "输入文件的路径。", "en": "Input file path." }, "type": "string", "required": true },
 @@ -118,6 +118,46 @@
       */
      async function convert_file(params) {

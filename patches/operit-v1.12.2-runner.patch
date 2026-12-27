@@ -5,7 +5,7 @@
      en: "Code Runner"
    }
 -  description: { zh: "提供多语言代码执行能力，支持JavaScript、Python、Ruby、Go、Rust、C和C++脚本的运行。可直接执行代码字符串或运行外部文件，适用于快速测试、自动化脚本和教学演示。", en: "Multi-language code execution. Supports running JavaScript, Python, Ruby, Go, Rust, C and C++ scripts. You can execute code strings directly or run external files, useful for quick tests, automation, and demos." }
-+  description: { zh: "Python 使用 ~/.code_runner/py 虚拟环境，请通过 install_python_packages 安装依赖；系统 pip 和 venv 相互独立。Node 使用 ~/.code_runner/node，请用 install_node_packages。提供多语言代码执行能力，支持JavaScript、Python、Ruby、Go、Rust、C和C++脚本的运行。可直接执行代码字符串或运行外部文件，适用于快速测试、自动化脚本和教学演示。", en: "Multi-language code execution. Supports running JavaScript, Python, Ruby, Go, Rust, C and C++ scripts. You can execute code strings directly or run external files, useful for quick tests, automation, and demos." }
++  description: { zh: "长文本查全和汇总优先用 run_python 一次遍历。Python 使用 ~/.code_runner/py 虚拟环境，请通过 install_python_packages 安装依赖；系统 pip 和 venv 相互独立。Node 使用 ~/.code_runner/node，请用 install_node_packages。提供多语言代码执行能力，支持JavaScript、Python、Ruby、Go、Rust、C和C++脚本的运行。可直接执行代码字符串或运行外部文件，适用于快速测试、自动化脚本和教学演示。", en: "For exhaustive searches or totals, scan the text once with run_python. Use install_python_packages for the Python venv and install_node_packages for Node. Multi-language code execution. Supports running JavaScript, Python, Ruby, Go, Rust, C and C++ scripts. You can execute code strings directly or run external files, useful for quick tests, automation, and demos." }
    enabledByDefault: true
    
    category: "Development"
@@ -18,6 +18,15 @@
        parameters: [
          {
            name: packages
+@@ -110,7 +110,7 @@
+     },
+     {
+       name: run_python
+-      description: { zh: "运行自定义 Python 脚本。会捕获 print 函数的输出。", en: "Run custom Python scripts. Captures output from print()." }
++      description: { zh: "长文本用一次脚本返回匹配字段和合计，避免反复分段读取。需要定位时用 enumerate(f, 1)，只引用脚本实际返回的 TXT 行号，不能当作原件页码或行号。缺库时用 install_python_packages 安装并验证。运行自定义 Python 脚本。会捕获 print 函数的输出。", en: "Scan long text once for matching fields and totals. For citations use enumerate(f, 1) and report exact TXT line numbers, never original document locations. Install missing libraries with install_python_packages and verify. Run custom Python scripts. Captures output from print()." }
+       parameters: [
+         {
+           name: script
 @@ -339,7 +339,7 @@
    ]
  }*/
