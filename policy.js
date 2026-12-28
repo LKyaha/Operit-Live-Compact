@@ -65,7 +65,7 @@ function analyze(h,state,estimate) {
     });
 
     // Re-rendering the same history is not a new step and must not accrue extra rent.
-    const key=rates.join()+":"+state.window+":"+h.map(t=>t.kind+label(t.content)).join(",");
+    const key=JSON.stringify([state.preset,state.model,rates])+":"+state.window+":"+h.map(t=>t.kind+label(t.content)).join(",");
     const turn=label(users.length+":"+(h[users[users.length-1]]?.content || ""));
     const feedback=observe(state,controller,turn,label(key),state.previous?.cfg.usableWindow!==state.window);
     const same=state.lastKey===key && feedback.reads===(state.snapshot?.reads || 0);
@@ -80,6 +80,7 @@ function analyze(h,state,estimate) {
     }
     return {users,tools,total,target,decision,authorized,offload,controller,feedback,events:[]};
 }
+exports.current=(chat,state)=>sessions.get(chat)===state;
 exports.session=session;
 exports.analyze=analyze;
 exports.tokens=tokens;

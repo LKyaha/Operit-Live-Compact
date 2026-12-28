@@ -6,7 +6,7 @@ node test.cjs
 name="Operit-Live-Compact-$(node -p "require('./manifest.json').version").toolpkg"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-zip -Xq "$tmp/build.zip" manifest.json main.js archive.js recall.js policy.js upstream.json vendor/*.js vendor/LICENSE vendor/LICENSE-PENRO vendor/NOTICE
+zip -Xq "$tmp/build.zip" manifest.json main.js evidence.js archive.js recall.js policy.js upstream.json vendor/*.js vendor/LICENSE vendor/LICENSE-PENRO vendor/NOTICE
 unzip -t "$tmp/build.zip"
 unzip -q "$tmp/build.zip" -d "$tmp/pkg"
 if [ -n "${OPERIT_RUNNER:-}" ]; then

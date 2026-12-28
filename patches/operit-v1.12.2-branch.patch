@@ -1,0 +1,24 @@
+--- a/app/src/main/java/com/ai/assistance/operit/data/repository/ChatHistoryManager.kt
++++ b/app/src/main/java/com/ai/assistance/operit/data/repository/ChatHistoryManager.kt
+@@ -459,2 +459,6 @@
+     private fun ChatEntity.toChatHistory(): ChatHistory {
++        if (!parentChatId.isNullOrBlank()) {
++            val prefs = com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.prefs(context)
++            if (!prefs.getBoolean("branch.$id", false)) prefs.edit().putBoolean("branch.$id", true).apply()
++        }
+         val createdAt = Instant.ofEpochMilli(this.createdAt)
+--- a/app/src/main/java/com/ai/assistance/operit/data/repository/ChatHistoryManager.kt
++++ b/app/src/main/java/com/ai/assistance/operit/data/repository/ChatHistoryManager.kt
+@@ -1790,3 +1790,5 @@
+                 val branchHistory = branchEntity.toChatHistory(emptyList())
++                com.ai.assistance.operit.plugins.toolpkg.LiveCompactControl.prefs(context)
++                    .edit().putBoolean("branch.${branchEntity.id}", true).apply()
+-
++
+                 // 设置为当前聊天
+--- a/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
++++ b/app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgPromptHookBridge.kt
+@@ -314,2 +314,3 @@
+                                 "lcPreset" to LiveCompactControl.preset(settings),
++                                "lcBranch" to settings.getBoolean("branch.$chat", false),
+                                 "lcManual" to (current.metadata["lcEmergency"] == true || settings.getBoolean("manual.$chat", false)),

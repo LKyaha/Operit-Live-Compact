@@ -42,6 +42,45 @@ const invoke=(overrides={},fn=send)=>fn({eventName:payload.stage,eventPayload:{.
 async function run(){
     {
         const a=require("./archive.js");
+        const data=JSON.stringify({unit:"kg",table:Array(220).fill({amount:13,region:"A"})});
+        const update=data.replace("13","9007199254740993");
+        const protect=require("./evidence.js").protectedTables;
+        const batch=[{kind:"TOOL_CALL",content:"read"},result(xml(data))];
+        assert(protect(batch,()=>20,4096).has(1));
+        assert.equal(protect(batch,()=>999,4096).size,0);
+        assert.equal(protect(batch.slice(1),()=>20,4096).size,0);
+        const older=await a.save("tables","tool",data);
+        const newer=await a.save("tables","tool",JSON.stringify({success:true,data:update}));
+        const report=await a.recall("tables",{action:"read",id:newer,previous_id:older,query:"9007199254740993"});
+        assert(report.evidence.text.includes("9007199254740993"));
+        assert.equal(report.evidence.source,"stdout");
+        assert(report.comparison.items[0].line.includes("9007199254740993"));
+        assert(report.comparison.items[0].line.includes("table"));
+        const complete=await a.recall("tables",{action:"read",id:older});
+        assert(complete.evidence.rows.includes("[0..219]"));
+        const repeated=await a.recall("tables",{action:"read",id:older,query:"region"});
+        assert(!repeated.evidence);
+        const parent=await a.save("parent","tool",data);
+        const secret=await a.save("parent","tool","parent-only");
+        const branch={chatId:"child",metadata:{lcBranch:true},preparedHistory:[user("copied"),result(xml(data))]};
+        await invoke(branch,estimate);
+        await assert.rejects(a.recall("child",{action:"read",id:parent}));
+        await invoke(branch);
+        assert.equal((await a.recall("child",{action:"read",id:parent})).next,3500);
+        assert.equal(await a.indexBranch("child",branch.preparedHistory),0);
+        assert.equal(await a.indexBranch("child",[...branch.preparedHistory,result(xml(update))]),1);
+        await assert.rejects(a.recall("child",{action:"read",id:parent,previous_id:secret}));
+        const oldRead=Tools.Files.read;
+        try {
+            Tools.Files.read=async path=>path.endsWith(parent+".json")?{content:"{}"}:oldRead(path);
+            await assert.rejects(a.recall("child",{action:"read",id:parent,offset:3500}));
+        } finally {Tools.Files.read=oldRead;}
+        assert.equal(await a.cachedSummary("tables",older,"stale",async()=>"stale",{current:()=>false}),null);
+        assert.equal(await a.cachedSummary("tables",older,"stale",null),null);
+        console.log("Nested tables, revisions, branch isolation and source revalidation passed");
+    }
+    {
+        const a=require("./archive.js");
         const rows=Array(700).fill('{"x":12.300,"y":2}');
         const unusual=String.raw`{"x":9007199254740993,"x":2.000,"tag":"\u4e2d"}`;
         rows[317]=unusual;

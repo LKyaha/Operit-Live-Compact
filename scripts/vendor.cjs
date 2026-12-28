@@ -2,7 +2,7 @@
 // Reject unknown module syntax instead of executing downloaded code during sync.
 const fs=require("node:fs"), path=require("node:path"), cp=require("node:child_process");
 const hash=s=>require("node:crypto").createHash("sha256").update(s).digest("hex");
-const names=["penro-presets.js","penro-estimators.js","penro-rates.js","penro-policy.js","penro-ids.js","plan.js","prune-marker.js","penro-structure-view.js","LICENSE","LICENSE-PENRO","NOTICE"];
+const names=["penro-presets.js","penro-estimators.js","penro-rates.js","penro-policy.js","penro-ids.js","plan.js","prune-marker.js","penro-structure-view.js","penro-json-fields.js","penro-tables.js","penro-revisions.js","penro-evidence.js","LICENSE","LICENSE-PENRO","NOTICE"];
 const repo="Tranquillitatis-Lab/dsh-live-compact";
 const root=path.resolve(__dirname,".."), lock=path.join(root,"upstream.json");
 const pin=fs.existsSync(lock)?JSON.parse(fs.readFileSync(lock)):null;
@@ -19,6 +19,29 @@ function convert(name,raw) {
         const src=raw.toString(), start=src.indexOf("function pretty("), end=src.indexOf("export function tablePreview(");
         if(start<0 || end<=start) throw Error("Review structure view exports");
         raw=Buffer.from((src.slice(0,start)+src.slice(end)).replace("Object.hasOwn(base, key)","Object.prototype.hasOwnProperty.call(base, key)"));
+    }
+    // Extract pure source spans; the DSH vault and tool-event objects never enter QuickJS.
+    const src=raw.toString();
+    function span(from,to) {
+        const a=src.indexOf(from), b=src.indexOf(to,a+1);
+        if (a<0 || b<=a) throw Error("Review upstream boundary: "+from);
+        return src.slice(a,b);
+    }
+    if (name==="penro-revisions.js") {
+        raw=Buffer.from(span("import { jsonFields", "import { createHash")+
+            span("const maxChars =", "// At most three")+
+            span("function rows(", "function predecessor(")+
+            span("function recordFields(", "function declaredText(")
+              .replace("function observedText(before, after, file) {","export function observedText(before, after) {")
+              .replace(/file \? .*? : tables\((before|after)\);/g,"tables($1);")
+              .replace("offset: file?.b.offset","offset: undefined"));
+        if (raw.includes("fileRows(")) throw Error("Review file revision adapter");
+    }
+    if (name==="penro-evidence.js") {
+        raw=Buffer.from(span("import { numericTable", "from \"./penro-tables.js\";")+
+            'from "./penro-tables.js";\n'+
+            span("export function findEvidence(", "export async function linkedEvidence(")
+              .replace("sessionKey, proofs, query", "sessionKey, proofs, query, loadBoundIngress"));
     }
     const keys=[];
     const text=raw.toString().replace(/^import (\{[^}]+\}) from "(\.\/[a-z-]+\.js)";$/gm,'const $1 = require("$2");')

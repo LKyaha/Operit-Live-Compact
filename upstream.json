@@ -34,6 +34,22 @@
       "original": "9b2f3b1549355b1776d96d9b40694dfb024d070247b041d95154059a9afbfb94",
       "adapted": "bb70726a35914ac695c93bc9adef899d97eb9ca24efcac03aecfb67577e5ada4"
     },
+    "penro-json-fields.js": {
+      "original": "a5aec15ef10227fb6890b79c6be841de657518d08540c5eeb3c45f5f6ac14bd8",
+      "adapted": "137affa9f0f0b4cb9d0a455a00847af5f25854924c411ab5a5afcd8669bfb2f6"
+    },
+    "penro-tables.js": {
+      "original": "ebf71a44dbf59faabcda7e9951ee79a2083136bf37bfc4a149792d493efc31fc",
+      "adapted": "cb5986cfc937a5c4ec1bd47b4d1b9627b1f41c97a020d60e84dfad48f112401f"
+    },
+    "penro-revisions.js": {
+      "original": "342d160fac5658ea12c47cf10c90444c2f5570b7444c1f66f016a6826e2197e2",
+      "adapted": "cc7021da210ea27cc1a2a68b09de25087fd9185e0b4533c676befc50df8fccd1"
+    },
+    "penro-evidence.js": {
+      "original": "48c9014b1e61a26a96855e67b30a5a9ef2a4b8ca4d7174f68d3367d037231a80",
+      "adapted": "e30a0133ea3a3518c46b4fce92d7d6d3f2c90a8c489355b6d8081debbafc415e"
+    },
     "LICENSE": {
       "original": "ddf10faf1fd9a5aec6cf1d8c136d034951df25358ad276d2becd1bc59d39d9a9",
       "adapted": "ddf10faf1fd9a5aec6cf1d8c136d034951df25358ad276d2becd1bc59d39d9a9"

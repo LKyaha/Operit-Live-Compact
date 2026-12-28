@@ -99,7 +99,18 @@ async function recall(chat, params) {
         const start = boundary(row.text, Math.min(offset,row.text.length));
         const end = boundary(row.text, Math.min(start+3500,row.text.length));
         const match=q.trim() && !offset ? evidence(row.text,q,0,row.text.length) : null;
-        return {id:row.id,kind:row.kind,start,...(match ? {match} : {}),next:end < row.text.length ? end : null,
+        const extra={};
+        if (!offset && row.kind==="tool") {
+            const port=require("./evidence.js");
+            const proof=port.proof(row,q.trim()?q:undefined);
+            if (proof) extra.evidence=proof;
+            if (params.previous_id) {
+                const previous=await load(chat,params.previous_id);
+                extra.previous=previous.id;
+                extra.comparison=port.compare(previous,row) || null;
+            }
+        }
+        return {id:row.id,kind:row.kind,start,...extra,...(match ? {match} : {}),next:end < row.text.length ? end : null,
             total:row.text.length,text:row.text.slice(start,end)};
     }
     if (params.action !== "find" && params.action !== "index") throw Error("bad action");
@@ -132,7 +143,9 @@ async function cachedSummary(chat,id,question,generate,options={}) {
     const name = file(chat,id) + "." + label(question) + ".summary";
     try {
         if ((await Tools.Files.exists(name)).exists) {
-            const row = JSON.parse((await Tools.Files.read(name)).content);
+            let row;
+            try { row=JSON.parse((await Tools.Files.read(name)).content); }
+            catch (_) { row={chat,id,question}; }
             if (row.chat === chat && row.id === id && row.question === question && row.summary?.length < (options.maxLength ?? Infinity) &&
                 typeof row.summary === "string" && row.summary.length <= 1900 &&
                 !/<\/?(?:tool|meta|status)/i.test(row.summary)) return row.summary;
@@ -142,12 +155,15 @@ async function cachedSummary(chat,id,question,generate,options={}) {
         const retry = name+".retry";
         const key = label(JSON.stringify([options.route,options.maxLength]));
         if (!options.bypass && (await Tools.Files.exists(retry)).exists) {
-            const prev = JSON.parse((await Tools.Files.read(retry)).content);
+            let prev={};
+            try { prev=JSON.parse((await Tools.Files.read(retry)).content) || {}; }
+            catch (_) { /* stale retry metadata is disposable */ }
             const age=Date.now()-prev.time;
             if (prev.key===key && age>=0 && age<30000) return null;
         }
         let summary;
         try { summary = await generate(); } catch (_) { summary = null; }
+        if (options.current && !options.current()) return null;
         if (!summary || summary.length >= options.maxLength) {
             await Tools.Files.write(retry,JSON.stringify({key,time:Date.now()}),false);
             return null;
@@ -180,8 +196,10 @@ async function writeState(chat,name,data) {
     try {
         const dir=folder(chat);
         await Tools.Files.mkdir(dir,true);
-        const r=await Tools.Files.write(dir+"/"+name+".json",JSON.stringify({...data,chat}),false);
-        return r?.success!==false;
+        const path=dir+"/"+name+".json", contents=JSON.stringify({...data,chat});
+        if (contents.length>131072) return false;
+        const r=await Tools.Files.write(path,contents,false);
+        return r?.success!==false && (await Tools.Files.read(path)).content===contents;
     } catch (_) { return false; }
 }
 exports.getPolicy = chat=>readState(chat,"policy-v2");
@@ -202,4 +220,34 @@ exports.recall = async (chat,params,estimate=false)=>{
         await writeState(chat,"reads-v1",{rows});
     }
     return result;
+};
+
+// Operit materializes the branch prefix as messages in the child. Never open
+// the parent's directory. Fingerprints skip parsing, never authorize a read.
+exports.indexBranch=async function(chat,history) {
+    const state=await readState(chat,"branch-v1");
+    const seen=new Set(Array.isArray(state.seen)?state.seen.slice(-1024):[]);
+    let added=0, bytes=0, dirty=false;
+    for (let i=history.length-1;i>=0 && added<8 && bytes<524288;i--) {
+        const t=history[i];
+        if (t.kind!=="TOOL_RESULT" || t.content.length<2048 || t.content.length>524288 ||
+            /live_compact/.test(t.toolName || "") || t.content.includes("[LC#")) continue;
+        const key=label(t.content);
+        if (seen.has(key)) continue;
+        const re=/<(tool_result(?:_[a-zA-Z0-9_]+)?)\b[^>]*\bstatus="success"[^>]*>\s*<content>([\s\S]*?)<\/content>\s*<\/\1>/g;
+        let m,done=true,part=0;
+        while ((m=re.exec(t.content))) {
+            if(m[2].length<2048 || /<\/?(?:content|tool_result\w*|attachment|image|audio|video|meta)\b/i.test(m[2])) continue;
+            const cursor=key+":"+part++;
+            if (seen.has(cursor)) continue;
+            if(added>=8 || bytes+m[2].length>524288) {done=false;break;}
+            await save(chat,"tool",m[2]);
+            seen.add(cursor);dirty=true;
+            bytes+=m[2].length;
+            added++;
+        }
+        if(done) {seen.add(key);dirty=true;}
+    }
+    if(dirty) await writeState(chat,"branch-v1",{seen:[...seen].slice(-1024)});
+    return added;
 };

@@ -12,6 +12,7 @@
       {"name":"action","type":"string","required":true,"description":{"zh":"index、find 或 read","en":"index, find or read"}},
       {"name":"id","type":"string","required":false,"description":{"zh":"read 所需的 16 位编号或 official:编号，不含 LC#","en":"16 hex digits or official:ID"}},
       {"name":"query","type":"string","required":false,"description":{"zh":"find 搜索或 read 首屏附命中片段，留空跳过匹配","en":"Optional literal for find or a first-page match in read"}},
+      {"name":"previous_id","type":"string","required":false,"description":{"zh":"read 首屏比较同一数据的两次工具结果，id 为本次，previous_id 为前次。没有比较结果时回查原文，不推断未变化。","en":"On read, compare current id with previous_id for the same dataset. Null comparison is inconclusive."}},
       {"name":"offset","type":"number","required":false,"description":{"zh":"初始为 0，后续使用 next","en":"Start at 0 then use next"}}
     ]
   }]
