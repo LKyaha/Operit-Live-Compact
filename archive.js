@@ -79,19 +79,31 @@ function position(n) {
 function boundary(s,n) {
     return n > 0 && n < s.length && /[\uDC00-\uDFFF]/.test(s[n]) ? n-1 : n;
 }
+// Match on the source so Unicode case expansion cannot shift the offsets.
+function evidence(text,query,start,end) {
+    if (!query.trim()) return;
+    const literal=query.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    const re=new RegExp(literal,"iu");
+    const m=re.exec(text.slice(start,end));
+    if(!m) return;
+    const at=start+m.index, offset=boundary(text,Math.max(0,at-80));
+    return {at,offset,preview:text.slice(offset,boundary(text,Math.min(text.length,at+m[0].length+96)))};
+}
 async function recall(chat, params) {
     const offset = position(params.offset);
+    const q = String(params.query || "").slice(0,128);
     if (params.action === "read") {
         const official = typeof params.id === "string" && params.id.startsWith("official:");
         const row = await load(chat, official ? params.id.slice(9) : params.id);
         if (official && row.kind !== "official") throw Error("wrong archive kind");
         const start = boundary(row.text, Math.min(offset,row.text.length));
         const end = boundary(row.text, Math.min(start+3500,row.text.length));
-        return {id:row.id,kind:row.kind,start,next:end < row.text.length ? end : null,
+        const match=q.trim() && !offset ? evidence(row.text,q,0,row.text.length) : null;
+        return {id:row.id,kind:row.kind,start,...(match ? {match} : {}),next:end < row.text.length ? end : null,
             total:row.text.length,text:row.text.slice(start,end)};
     }
     if (params.action !== "find" && params.action !== "index") throw Error("bad action");
-    const q = String(params.query || "").toLowerCase().slice(0,128);
+
     const files = (await Tools.Files.list(folder(chat))).entries.map(e => e.name)
         .filter(n => /^[0-9a-f]{16}\.json$/.test(n)).sort();
     const search=params.action==="find" && !!q.trim();
@@ -106,9 +118,8 @@ async function recall(chat, params) {
                 hits.push({id:(row.kind === "official" ? "official:" : "")+row.id,kind:row.kind,total:row.text.length});
                 continue;
             }
-            const at = row.text.toLowerCase().indexOf(q);
-            if (at >= 0) hits.push({id:row.id,kind:row.kind,offset:Math.max(0,at-80),
-                preview:row.text.slice(Math.max(0,at-80),at+160)});
+            const hit=search ? evidence(row.text,q,0,row.text.length) : {offset:0,preview:row.text.slice(0,boundary(row.text,160))};
+            if (hit) hits.push({id:row.id,kind:row.kind,...hit});
         } catch (_) { skipped++; }
     }
     if (paper && hits.length>20) throw Error("LC_REFINE");
@@ -117,18 +128,30 @@ async function recall(chat, params) {
     return {hits,skipped,next:i < files.length ? i : null};
 }
 // Keep model-generated summaries separate from the immutable source records.
-async function cachedSummary(chat,id,question,generate) {
+async function cachedSummary(chat,id,question,generate,options={}) {
     const name = file(chat,id) + "." + label(question) + ".summary";
     try {
         if ((await Tools.Files.exists(name)).exists) {
             const row = JSON.parse((await Tools.Files.read(name)).content);
-            if (row.chat === chat && row.id === id && row.question === question &&
+            if (row.chat === chat && row.id === id && row.question === question && row.summary?.length < (options.maxLength ?? Infinity) &&
                 typeof row.summary === "string" && row.summary.length <= 1900 &&
                 !/<\/?(?:tool|meta|status)/i.test(row.summary)) return row.summary;
-            return null;
+            if (row.chat !== chat || row.id !== id || row.question !== question) return null;
         }
         if (!generate) return null;
-        const summary = await generate();
+        const retry = name+".retry";
+        const key = label(JSON.stringify([options.route,options.maxLength]));
+        if (!options.bypass && (await Tools.Files.exists(retry)).exists) {
+            const prev = JSON.parse((await Tools.Files.read(retry)).content);
+            const age=Date.now()-prev.time;
+            if (prev.key===key && age>=0 && age<30000) return null;
+        }
+        let summary;
+        try { summary = await generate(); } catch (_) { summary = null; }
+        if (!summary || summary.length >= options.maxLength) {
+            await Tools.Files.write(retry,JSON.stringify({key,time:Date.now()}),false);
+            return null;
+        }
         const raw = JSON.stringify({chat,id,question,summary});
         await Tools.Files.write(name,raw,false);
         if ((await Tools.Files.read(name)).content === raw) return summary;

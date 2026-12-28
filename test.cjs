@@ -40,6 +40,41 @@ const h = [{kind:"SYSTEM",content:"rules"},user("first"),{kind:"TOOL_CALL",conte
 const payload={chatId:chat,stage:"before_send_to_model",functionType:"CHAT",rawInput:"now",preparedHistory:h};
 const invoke=(overrides={},fn=send)=>fn({eventName:payload.stage,eventPayload:{...payload,...overrides}});
 async function run(){
+    {
+        const a=require("./archive.js");
+        const rows=Array(700).fill('{"x":12.300,"y":2}');
+        const unusual=String.raw`{"x":9007199254740993,"x":2.000,"tag":"\u4e2d"}`;
+        rows[317]=unusual;
+        const raw="["+rows.join(",\n")+"]";
+        const event={chatId:"table",rawInput:"/lc-fold",preparedHistory:[user("start"),result(xml(raw)),result(xml("1")),result(xml("2")),user("now")]};
+        const out=(await invoke(event)).preparedHistory[1].content;
+        assert(out.includes(unusual) && out.includes("[317] (line 318,"),out.slice(0,240));
+        const id=out.match(/LC#(\w+)/)[1];
+        const page=await a.recall("table",{action:"read",id,query:"9007199254740993"});
+        assert.equal(page.match.at,raw.indexOf("9007199254740993"));
+        assert.equal(page.next,3500);
+        const original="İ"+"中".repeat(3498)+"🐈"+"[A.*]".repeat(900);
+        const key=await a.save("utf","tool",original);
+        const read=offset=>a.recall("utf",{action:"read",id:key,query:"[a.*]",offset});
+        let p=await read(0), full=p.text;
+        assert.equal(p.match.at,3501);
+        while(p.next!==null) { p=await read(p.next); assert(!p.match); full+=p.text; }
+        assert.equal(full,original);
+        const large='{"a":1234567890123456789,"b":"'+"z".repeat(10000)+'"}';
+        const obj=await invoke({...event,chatId:"obj",preparedHistory:[user("start"),result(xml(large)),result(xml("1")),result(xml("2")),user("now")]});
+        assert(obj.preparedHistory[1].content.includes('1234567890123456789,"b": … [partial]'));
+        let count=0;
+        const gen=async()=>{ count++; return "too long"; };
+        const retry=(route,bypass=false)=>a.cachedSummary("table",id,"q",gen,{route,bypass,maxLength:5});
+        const clock=Date.now;
+        try {
+            let now=clock(); Date.now=()=>now;
+            assert.equal(await retry("a"),null);
+            now+=29999; await retry("a"); assert.equal(count,1);
+            now++; await retry("a"); assert.equal(count,2);
+            await retry("b"); await retry("b",true); assert.equal(count,4);
+        } finally { Date.now=clock; }
+    }
     const summaryPayload = {stage:"after_generate_summary",functionType:"SUMMARY",summaryChatId:"src",
         summaryResult:"概括",chatHistory:[user("甲对应蓝色"),answer("已记录")]};
     const native = patch => nativeSummary({eventPayload:{...summaryPayload,...patch}});

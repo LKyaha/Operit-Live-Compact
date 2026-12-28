@@ -2,7 +2,7 @@
 
 为 Operit AI 的长对话和连续工具调用节省上下文。Live Compact 把冗长的工具结果和已完成的对话阶段存到本机，发给模型时只保留摘录。需要细节时，模型可以用 `live_compact` 在当前会话的归档中搜索原文。聊天记录保持原样。
 
-**[下载 Android 测试版 · 查看更新日志](https://github.com/LKyaha/Operit-Live-Compact/releases)**　[下载独立插件](https://github.com/LKyaha/Operit-Live-Compact/raw/refs/heads/main/Operit-Live-Compact-0.4.4.toolpkg)　[使用与开发指南](GUIDE.md)
+**[下载 Android 测试版 · 查看更新日志](https://github.com/LKyaha/Operit-Live-Compact/releases)**　[下载独立插件](https://github.com/LKyaha/Operit-Live-Compact/raw/refs/heads/main/Operit-Live-Compact-0.4.5.toolpkg)　[使用与开发指南](GUIDE.md)
 
 ## 选哪个版本
 
@@ -26,7 +26,7 @@
 
 ## 项目进展
 
-[查看与 DSH Live Compact 1.3.2 的逐项差异](PORTING.md)。三种预设已接入回读反馈和会话级控制。缓存重写采用本地估算，跨段摘要编辑尚未移植。
+[查看与 DSH Live Compact 1.3.5 的逐项差异](PORTING.md)。三种预设已接入回读反馈和会话级控制。缓存重写采用本地估算，跨段摘要编辑尚未移植。
 
 | 模块 | 当前状态 |
 | --- | --- |
@@ -36,6 +36,6 @@
 
 ## 源码和上游
 
-基于 [Operit v1.12.2](https://github.com/AAswordman/Operit/tree/v1.12.2) 和 [DSH Live Compact 1.3.2](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/de9520734916f03d8d2290aec3f5c01775ed43a4) 独立维护。仓库包含[插件入口](main.js)、[宿主补丁](patches/)、[角色预设](scripts/clone.py)和[签名构建流程](.github/workflows/clone.yml)。构建时拉取固定版本的宿主源码。上游变更经过审查和测试后再同步。
+基于 [Operit v1.12.2](https://github.com/AAswordman/Operit/tree/v1.12.2) 和 [DSH Live Compact 1.3.5](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/fef1c7b4549197cb38e5c0106a7253a212c5d2ac) 独立维护。仓库包含[插件入口](main.js)、[宿主补丁](patches/)、[角色预设](scripts/clone.py)和[签名构建流程](.github/workflows/clone.yml)。构建时拉取固定版本的宿主源码。上游变更经过审查和测试后再同步。
 
 [构建与测试](GUIDE.md#验证) · [跟踪上游](GUIDE.md#跟踪上游) · [移植范围与许可](GUIDE.md#上游边界)

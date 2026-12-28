@@ -1,13 +1,20 @@
-# Operit 与 DSH Live Compact 1.3.2 的差异
+# Operit 与 DSH Live Compact 1.3.5 的差异
 
-核对基线为 [上游源码 de95207](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/de9520734916f03d8d2290aec3f5c01775ed43a4) 和 [版本变更](https://github.com/Tranquillitatis-Lab/dsh-live-compact/blob/de9520734916f03d8d2290aec3f5c01775ed43a4/CHANGELOG.md)。上游版本号表示所用源码的来源。Operit 版没有完整复现上游行为。
+核对基线为 [上游源码 fef1c7b](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/fef1c7b4549197cb38e5c0106a7253a212c5d2ac) 和 [版本变更](https://github.com/Tranquillitatis-Lab/dsh-live-compact/blob/fef1c7b4549197cb38e5c0106a7253a212c5d2ac/CHANGELOG.md)。上游版本号表示所用源码的来源。Operit 版没有完整复现上游行为。
 
 ## 已接入的部分
 
-- [版本锁](upstream.json) 包含七个 JS 模块，涵盖预设、估算、费率、决策、编号、文本规划和裁剪标记。构建时校验转换后的文件。源码一致只能证明文件来源，实际功能还取决于宿主调用了哪些接口。
+- [版本锁](upstream.json) 包含八个 JS 模块，涵盖预设、估算、费率、决策、编号、文本规划、裁剪标记和 JSON 结构预览。构建时校验转换后的文件。源码一致只能证明文件来源，实际功能还取决于宿主调用了哪些接口。
 - [策略适配](policy.js) 在普通聊天中运行决策器。三种预设可切换。角色卡不负责配置压缩策略。
 - [发送处理](main.js) 可裁剪成功的长文本工具结果、折叠历史轮次、保留原文，并在宿主提供会话编号时给原生总结附上回查编号。独立插件缺少部分宿主事件。
 - [回查工具](recall.js) 支持本会话的 index、find、read。原生总结输入使用 official: 编号。工具返回的 TXT 行号只代表转换后的文本位置。
+
+## 1.3.5 在 Operit 中的适用范围
+
+- 成功工具输出中不超过 20 万字符的有效 JSON 会按原文预览，避免重写长整数、转义和重复键。数值表最多检查 4096 行，预算允许时标出唯一一条中间字段或列数不同的行。过长或非 JSON 内容沿用文本摘录，完整原文按编号回查。
+- `read` 首屏可按字面关键词附带命中位置及片段。`next` 仍按原文顺序翻页。每页重新读取并核验当前对话的归档。
+- 普通自动模型摘要没有缩短选段时，相同请求条件退避 30 秒，期间可用本地摘录。手动模型摘要和紧急压缩不受这段等待限制。
+- DSH 专用的分叉事件、Web 面板、引擎交接和决策日志轮转未在 Operit 中复现。结构预览不包含上游摘要修订界面。
 
 ## 影响实际使用的差异
 

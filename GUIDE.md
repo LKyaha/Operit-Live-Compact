@@ -63,15 +63,15 @@ Android 版本号为 100000 加 clone.yml 的运行序号。更新应发起新�
 
 ## 保留原版应用单独使用插件
 
-原版 Operit 可以在包管理中导入[独立插件](Operit-Live-Compact-0.4.4.toolpkg)。原版 [processToolResults](https://github.com/AAswordman/Operit/blob/v1.12.2/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt#L2252-L2344) 直接续发，不会在一次任务的每次工具返回时调用该钩子。分身版的续发补丁在工具结果返回后额外调用 Live Compact，估算与续发使用同一份请求历史。
+原版 Operit 可以在包管理中导入[独立插件](Operit-Live-Compact-0.4.5.toolpkg)。原版 [processToolResults](https://github.com/AAswordman/Operit/blob/v1.12.2/app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt#L2252-L2344) 直接续发，不会在一次任务的每次工具返回时调用该钩子。分身版的续发补丁在工具结果返回后额外调用 Live Compact，估算与续发使用同一份请求历史。
 
 ## 上游边界
 
-[七个模块及许可证](vendor/) 来自固定提交，保留 [MIT](vendor/LICENSE)、[Apache 2.0](vendor/LICENSE-PENRO) 和 [NOTICE](vendor/NOTICE)。转换仅适配 CommonJS 和无 Node 环境。运行时用 PolicyController、SessionEstimators、shouldOffloadMeasuredIngress、planText、isToolFailure 等做判断。[Operit 适配层](policy.js) 负责输入建模、窗口与会话状态。[归档](archive.js)、摘要、工具及宿主钩子由本项目实现。未移植 DSH 整个运行时、桌面面板、原生 Shadow 工作线程或真实账单与缓存反馈。
+[八个模块及许可证](vendor/) 来自固定提交，保留 [MIT](vendor/LICENSE)、[Apache 2.0](vendor/LICENSE-PENRO) 和 [NOTICE](vendor/NOTICE)。转换仅适配 CommonJS 和无 Node 环境。运行时用 PolicyController、SessionEstimators、shouldOffloadMeasuredIngress、planText、isToolFailure 等做判断。[Operit 适配层](policy.js) 负责输入建模、窗口与会话状态。[归档](archive.js)、摘要、工具及宿主钩子由本项目实现。未移植 DSH 整个运行时、桌面面板、原生 Shadow 工作线程或真实账单与缓存反馈。
 
 ## 独立插件安装和两种版本的隐私说明
 
-1. 下载[独立插件](Operit-Live-Compact-0.4.4.toolpkg)，无须解压或卸载应用。
+1. 下载[独立插件](Operit-Live-Compact-0.4.5.toolpkg)，无须解压或卸载应用。
 2. 在 Operit 包管理里选择「导入包」，启用 Live Compact 和回查子包 live_compact，允许当前聊天使用该工具。升级时仅保留一个启用版本。
 3. 建议先在非敏感测试聊天里试用，按需启用 Operit 原生摘要。禁用插件和子包即可停止工作。
 
@@ -82,7 +82,7 @@ Android 版本号为 100000 加 clone.yml 的运行序号。更新应发起新�
 ## 行为与指令
 
 - 保留系统消息、用户输入和最近三个 USER 边界内的回答。受保护推理历史跳过处理。对最近各轮工具结果保留最后两个槽位，更早的成功 XML 输出经 Penro 收益判断后进行裁剪。归档失败则返回原历史。
-- 默认以 16384 token 为可用窗口，0.4.4 采用宿主文本估算公式，基本汉字每字 1.5 token，其余每 UTF-16 单元 0.25 token，能识别的模型名使用内置参考费率。未知模型及带路由前缀的模型默认等权。分身版在估算、首发与续发时优先使用宿主提供的有效窗口。估算不代表真实计费或缓存命中。
+- 默认以 16384 token 为可用窗口，0.4.5 采用宿主文本估算公式，基本汉字每字 1.5 token，其余每 UTF-16 单元 0.25 token，能识别的模型名使用内置参考费率。未知模型及带路由前缀的模型默认等权。分身版在估算、首发与续发时优先使用宿主提供的有效窗口。估算不代表真实计费或缓存命中。
 - Penro 的安全余量与经济决策共同控制折叠。每次重建请求视图，保留用户问题，按旧到新提取完整阶段的回答与关键行。跳过未结束、带附件、错误标记或额外元数据的阶段。重复内容复用归档。初次处理长对话可能触发宿主超时。
 - 会话策略、费率、禁用、冻结和部分估算计数保存在本机归档目录中。窗口指令和自动模型摘要开关仅保存在运行时，最多保留 64 个会话。冻结不阻止手动优化或宿主自身的总结。会话禁用会跳过 Live Compact 自动和手动压缩，仍允许回查。
 - 消息开头使用下表指令，指令本身也会发给聊天模型。
@@ -140,3 +140,5 @@ node scripts/parity.mjs /path/to/pinned-checkout  # Node 22+，比较三种策�
 node scripts/vendor.cjs sync <完整提交SHA>
 sh build.sh
 ```
+
+回查长文本时可用 `action=read`、归档编号和 `query`。第一页的 `match.at` 是命中处在原文中的 UTF-16 偏移量，`match.offset` 是附加片段的起点。继续顺序读取时只传回 `next` 作为 `offset`，不要把附加片段拼进正文。

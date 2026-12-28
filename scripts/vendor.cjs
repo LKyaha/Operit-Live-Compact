@@ -2,7 +2,7 @@
 // Reject unknown module syntax instead of executing downloaded code during sync.
 const fs=require("node:fs"), path=require("node:path"), cp=require("node:child_process");
 const hash=s=>require("node:crypto").createHash("sha256").update(s).digest("hex");
-const names=["penro-presets.js","penro-estimators.js","penro-rates.js","penro-policy.js","penro-ids.js","plan.js","prune-marker.js","LICENSE","LICENSE-PENRO","NOTICE"];
+const names=["penro-presets.js","penro-estimators.js","penro-rates.js","penro-policy.js","penro-ids.js","plan.js","prune-marker.js","penro-structure-view.js","LICENSE","LICENSE-PENRO","NOTICE"];
 const repo="Tranquillitatis-Lab/dsh-live-compact";
 const root=path.resolve(__dirname,".."), lock=path.join(root,"upstream.json");
 const pin=fs.existsSync(lock)?JSON.parse(fs.readFileSync(lock)):null;
@@ -14,6 +14,12 @@ function fetch(rev,name) {
 }
 function convert(name,raw) {
     if (!name.endsWith(".js")) return raw;
+    // Only the lossless JSON helpers run on Android. The other views require Node Buffer.
+    if (name==="penro-structure-view.js") {
+        const src=raw.toString(), start=src.indexOf("function pretty("), end=src.indexOf("export function tablePreview(");
+        if(start<0 || end<=start) throw Error("Review structure view exports");
+        raw=Buffer.from((src.slice(0,start)+src.slice(end)).replace("Object.hasOwn(base, key)","Object.prototype.hasOwnProperty.call(base, key)"));
+    }
     const keys=[];
     const text=raw.toString().replace(/^import (\{[^}]+\}) from "(\.\/[a-z-]+\.js)";$/gm,'const $1 = require("$2");')
         .replace(/^export \{ POLICY_PRIORS, SessionEstimators \} from ".\/penro-estimators.js";$/m,
