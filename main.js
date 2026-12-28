@@ -2,10 +2,25 @@
 const archive = require("./archive.js");
 const view = require("./vendor/penro-structure-view.js");
 
-function jsonPreview(raw, limit) {
+function jsonPreview(raw, limit, unwrap=true) {
     if (raw.length>200000 || !/^\s*[\[{]/.test(raw)) return null;
     try {
         const rows=JSON.parse(raw);
+        // Operit package_proxy wraps Python stdout as a JSON string. Only
+        // unwrap a single exact envelope, never reserialize the parsed rows.
+        if (unwrap && rows.success===true && typeof rows.data==="string") {
+            const prefix=raw.match(/^\s*\{\s*"success"\s*:\s*true\s*,\s*"data"\s*:\s*/);
+            if (prefix) {
+                const encoded=raw.trimEnd().slice(prefix[0].length,-1).trimEnd();
+                // Parsing just the value rejects duplicate and extra envelope keys.
+                const data=JSON.parse(encoded);
+                if (/^\s*[\[{]/.test(data)) {
+                    const sample=jsonPreview(data,limit-6,false);
+                    if (sample) return "data: "+sample;
+                }
+                return null; // keep original head and tail for plain stdout
+            }
+        }
         if (Array.isArray(rows)) {
             const sample=view.tablePreview(raw,rows) || view.jsonArrayEdges(raw,rows.length);
             if (sample.length<=limit) return sample;

@@ -49,6 +49,13 @@ async function run(){
         const event={chatId:"table",rawInput:"/lc-fold",preparedHistory:[user("start"),result(xml(raw)),result(xml("1")),result(xml("2")),user("now")]};
         const out=(await invoke(event)).preparedHistory[1].content;
         assert(out.includes(unusual) && out.includes("[317] (line 318,"),out.slice(0,240));
+        const proxy=JSON.stringify({success:true,data:raw});
+        const wrapped=await invoke({...event,chatId:"proxy_table",preparedHistory:event.preparedHistory.map((v,i)=>i===1?result(xml(proxy)):v)});
+        const shown=wrapped.preparedHistory[1].content;
+        assert(shown.includes(unusual) && shown.includes("Different keys [317]"));
+        const archiveId=shown.match(/LC#(\w+)/)[1];
+        const archived=await a.recall("proxy_table",{action:"read",id:archiveId,query:"9007199254740993"});
+        assert.equal(archived.match.at,proxy.indexOf("9007199254740993"));
         const id=out.match(/LC#(\w+)/)[1];
         const page=await a.recall("table",{action:"read",id,query:"9007199254740993"});
         assert.equal(page.match.at,raw.indexOf("9007199254740993"));
